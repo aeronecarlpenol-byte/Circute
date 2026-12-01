@@ -9,7 +9,6 @@ export class EditorInteraction {
     this.renderer = renderer;
     this.cb = callbacks;
 
-    this.tool = 'select'; // 'select' | 'wire' | 'pan'
     this.placingType = null;
     this.placingRotation = 0;
 
@@ -19,7 +18,7 @@ export class EditorInteraction {
 
     this.draggingComp = null; // { id, offsetX, offsetY, moved }
     this.panning = null; // { startX, startY, vpX, vpY }
-    this.wireStart = null; // { x, y }
+    this.wireStart = null; // { x, y, kind, id }
     this.wireDraft = null; // { x1, y1, x2, y2 }
     this.activePointers = new Map(); // pointerId -> { sx, sy }
     this.pinchState = null;
@@ -35,6 +34,13 @@ export class EditorInteraction {
     this.canvas.addEventListener('wheel', (e) => this._onWheel(e), { passive: false });
     this.canvas.addEventListener('dblclick', (e) => this._onDblClick(e));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.wireStart) {
+        this.wireStart = this.wireDraft = null;
+        this.hover = null;
+        this.cb.onStateChange();
+      }
+    });
 
     // Drag & drop from component library
     this.canvas.addEventListener('dragover', (e) => e.preventDefault());
@@ -65,7 +71,6 @@ export class EditorInteraction {
 
     // 1. Check component pins first (for quick wiring)
     for (const c of circuit.components) {
-      if (c.type === 'junction') continue;
       for (const p of getComponentPins(c)) {
         if (Math.hypot(wx - p.x, wy - p.y) <= pinRad) {
           return { kind: 'pin', compId: c.id, pinId: p.id, x: p.x, y: p.y };
@@ -116,8 +121,8 @@ export class EditorInteraction {
       return;
     }
 
-    // Middle mouse or right mouse or Pan tool -> Pan
-    if (e.button === 1 || e.button === 2 || this.tool === 'pan') {
+    // Middle or right mouse pans from any point. Empty-space left drag also pans.
+    if (e.button === 1 || e.button === 2) {
       this.panning = {
         startX: sx,
         startY: sy,
@@ -134,20 +139,20 @@ export class EditorInteraction {
     }
 
     const hit = this._hitTest(wx, wy, e.pointerType === 'touch');
+    if (!hit && !this.wireStart) {
+      this.panning = { startX: sx, startY: sy, vpX: this.renderer.viewport.x, vpY: this.renderer.viewport.y };
+      return;
+    }
 
-    // Wire tool or clicking a pin to start a wire
-    if (this.tool === 'wire' || (this.tool === 'select' && hit?.kind === 'pin')) {
-      const startX = hit?.kind === 'pin' ? hit.x : gx;
-      const startY = hit?.kind === 'pin' ? hit.y : gy;
-      if (!this.wireStart) {
-        this.wireStart = { x: startX, y: startY };
-        this.wireDraft = { x1: startX, y1: startY, x2: startX, y2: startY };
-        this.wireDragging = true;
-      } else {
-        this._commitWire(this.wireStart.x, this.wireStart.y, startX, startY);
-        this.wireStart = null;
-        this.wireDraft = null;
-        this.wireDragging = false;
+    // Clicking a terminal starts a wire; the next valid endpoint click completes it.
+    const endpoint = this._connectionTarget(wx, wy, e.pointerType === 'touch');
+    if (this.wireStart || endpoint) {
+      if (!this.wireStart && endpoint) {
+        this.wireStart = endpoint;
+        this.wireDraft = { x1: endpoint.x, y1: endpoint.y, x2: endpoint.x, y2: endpoint.y };
+      } else if (this.wireStart && endpoint) {
+        this._commitWire(this.wireStart.x, this.wireStart.y, endpoint.x, endpoint.y);
+        this.wireStart = this.wireDraft = null;
       }
       this.cb.onStateChange();
       return;
@@ -230,29 +235,33 @@ export class EditorInteraction {
     }
 
     if (this.wireStart) {
-      const pinSnap = this._findNearestPin(wx, wy, 14);
-      const endX = pinSnap ? pinSnap.x : gx;
-      const endY = pinSnap ? pinSnap.y : gy;
-      this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: endX, y2: endY };
-      this.hover = pinSnap || null;
+      const target = this._connectionTarget(wx, wy);
+      const endX = target?.x ?? gx;
+      const endY = target?.y ?? gy;
+      this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: endX, y2: endY, valid: Boolean(target) };
+      this.hover = target;
       return;
     }
 
-    this.hover = this._hitTest(wx, wy);
+    this.hover = this._hitTest(wx, wy) || { kind: 'empty' };
   }
 
-  _findNearestPin(wx, wy, radius = 14) {
+  _connectionTarget(wx, wy, isTouch = false) {
     const circuit = this.cb.getCircuit();
+    const radius = isTouch ? 20 : 14;
     let best = null;
     let bestDist = radius;
     for (const c of circuit.components) {
-      if (c.type === 'junction') continue;
       for (const p of getComponentPins(c)) {
         const d = Math.hypot(wx - p.x, wy - p.y);
-        if (d <= bestDist) {
-          bestDist = d;
-          best = { kind: 'pin', compId: c.id, pinId: p.id, x: p.x, y: p.y };
-        }
+        if (d <= bestDist) { bestDist = d; best = { kind: c.type === 'junction' ? 'junction' : 'pin', id: c.id, x: p.x, y: p.y }; }
+      }
+    }
+    for (const w of circuit.wires) {
+      const d = pointToSegmentDist(wx, wy, w.x1, w.y1, w.x2, w.y2);
+      if (d <= bestDist) {
+        const x = snapToGrid(wx), y = snapToGrid(wy);
+        if (circuit.isConnectionPoint(x, y)) { bestDist = d; best = { kind: 'wire', id: w.id, x, y }; }
       }
     }
     return best;
@@ -264,14 +273,6 @@ export class EditorInteraction {
       this.pinchState = null;
     }
     this.panning = null;
-    if (this.wireDragging && this.wireStart && this.wireDraft) {
-      if (this.wireDraft.x2 !== this.wireStart.x || this.wireDraft.y2 !== this.wireStart.y) {
-        this._commitWire(this.wireStart.x, this.wireStart.y, this.wireDraft.x2, this.wireDraft.y2);
-        this.wireStart = null;
-        this.wireDraft = null;
-      }
-      this.wireDragging = false;
-    }
     if (this.draggingComp) {
       if (this.draggingComp.moved) {
         this.cb.onCircuitMutated(true);
@@ -320,15 +321,8 @@ export class EditorInteraction {
   _commitWire(x1, y1, x2, y2) {
     if (x1 === x2 && y1 === y2) return;
     const circuit = this.cb.getCircuit();
-    if (x1 === x2 || y1 === y2) {
-      circuit.addWire(x1, y1, x2, y2, true);
-    } else {
-      // Orthogonal L-route: horizontal then vertical
-      circuit.snapshot();
-      circuit.addWire(x1, y1, x2, y1, false);
-      circuit.addWire(x2, y1, x2, y2, false);
-    }
-    this.cb.onCircuitMutated(true);
+    if (circuit.connectWire(x1, y1, x2, y2)) this.cb.onCircuitMutated(true);
+    else this.cb.onStateChange();
   }
 }
 
@@ -341,3 +335,4 @@ function pointToSegmentDist(px, py, x1, y1, x2, y2) {
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
+

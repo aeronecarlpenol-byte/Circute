@@ -4,6 +4,7 @@ import { PRESET_CIRCUITS } from '../storage/presets.js';
 import { analyzePower } from '../analysis/power.js';
 import { analyzeNodeKCL, findFundamentalLoops } from '../analysis/fundamental.js';
 import { analyzeTheveninNorton } from '../analysis/theveninNorton.js';
+import { getComponentPins } from '../core/components.js';
 
 function approxEqual(a, b, tol = 1e-6) {
   return Math.abs(a - b) <= tol;
@@ -406,5 +407,30 @@ export function runAllValidationTests() {
     );
   }
 
+  // --- Phase 12: Validated interactive wiring model ---
+  {
+    const c = new Circuit({ components: [], wires: [] });
+    const a = c.addComponent('resistor', 0, 0, 0, null, 'RA', false);
+    const b = c.addComponent('resistor', 200, 0, 0, null, 'RB', false);
+    const aPin = getComponentPins(a)[1];
+    const bPin = getComponentPins(b)[0];
+    assert('Phase 12: Terminal-to-terminal wire commits', c.connectWire(aPin.x, aPin.y, bPin.x, bPin.y) && c.wires.length === 1);
+    assert('Phase 12: Duplicate connection is rejected', !c.connectWire(aPin.x, aPin.y, bPin.x, bPin.y) && c.wires.length === 1);
+    assert('Phase 12: Empty-space endpoint is rejected', !c.connectWire(aPin.x, aPin.y, 100, 100) && c.wires.length === 1);
+    c.undo();
+    assert('Phase 12: Undo removes completed connection', c.wires.length === 0);
+    c.redo();
+    assert('Phase 12: Redo restores one connection', c.wires.length === 1);
+
+    const branch = c.addComponent('resistor', 100, 100, 90, null, 'RC', false);
+    const branchPin = getComponentPins(branch)[0];
+    assert('Phase 12: Connection to wire interior splits the wire', c.connectWire(branchPin.x, branchPin.y, 100, 0) && c.wires.length === 3);
+    const crossing = new Circuit({ components: [], wires: [] });
+    crossing.addWire(-40, 0, 40, 0, false);
+    crossing.addWire(0, -40, 0, 40, false);
+    assert('Phase 12: Crossings without a shared endpoint stay separate', crossing.extractNetlist().nodes.size === 2);
+  }
+
   return results;
 }
+

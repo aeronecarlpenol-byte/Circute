@@ -356,6 +356,7 @@ export class Circuit {
     const sx2 = snapToGrid(x2);
     const sy2 = snapToGrid(y2);
     if (sx1 === sx2 && sy1 === sy2) return null;
+    if (sx1 !== sx2 && sy1 !== sy2) return null;
 
     // Prevent putting a wire inside an existing wire
     if (this._isSegmentInsideExistingWire(sx1, sy1, sx2, sy2)) {
@@ -392,6 +393,30 @@ export class Circuit {
       }
     }
     return added[0] || null;
+  }
+
+  isConnectionPoint(x, y) {
+    if (this.components.some((c) => getComponentPins(c).some((p) => p.x === x && p.y === y))) return true;
+    return this.wires.some((w) => this._pointOnSegment(x, y, w.x1, w.y1, w.x2, w.y2));
+  }
+
+  _pointOnSegment(px, py, x1, y1, x2, y2) {
+    if ((x1 === x2 && px !== x1) || (y1 === y2 && py !== y1)) return false;
+    return px >= Math.min(x1, x2) && px <= Math.max(x1, x2) && py >= Math.min(y1, y2) && py <= Math.max(y1, y2);
+  }
+
+  connectWire(x1, y1, x2, y2) {
+    const a = { x: snapToGrid(x1), y: snapToGrid(y1) };
+    const b = { x: snapToGrid(x2), y: snapToGrid(y2) };
+    if ((a.x === b.x && a.y === b.y) || !this.isConnectionPoint(a.x, a.y) || !this.isConnectionPoint(b.x, b.y)) return false;
+    const route = a.x === b.x || a.y === b.y
+      ? [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }]
+      : [{ x1: a.x, y1: a.y, x2: b.x, y2: a.y }, { x1: b.x, y1: a.y, x2: b.x, y2: b.y }];
+    if (route.every((s) => this._isSegmentInsideExistingWire(s.x1, s.y1, s.x2, s.y2))) return false;
+    this.snapshot();
+    const before = this.wires.length;
+    for (const seg of route) this.addWire(seg.x1, seg.y1, seg.x2, seg.y2, false);
+    return this.wires.length > before;
   }
 
   removeWire(id, recordHistory = true) {
@@ -785,3 +810,4 @@ export class Circuit {
     };
   }
 }
+
