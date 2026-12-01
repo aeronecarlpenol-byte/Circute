@@ -22,6 +22,7 @@ export class EditorInteraction {
     this.wireDraft = null; // { x1, y1, x2, y2 }
     this.activePointers = new Map(); // pointerId -> { sx, sy }
     this.pinchState = null;
+    this.state = 'idle'; // idle | placing | wiring | moving | panning | pinching
 
     this._bindEvents();
   }
@@ -37,6 +38,7 @@ export class EditorInteraction {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.wireStart) {
         this.wireStart = this.wireDraft = null;
+        this.state = 'idle';
         this.hover = null;
         this.cb.onStateChange();
       }
@@ -65,9 +67,9 @@ export class EditorInteraction {
   _hitTest(wx, wy, isTouch = false) {
     const circuit = this.cb.getCircuit();
     const netlist = this.cb.getNetlist();
-    const pinRad = isTouch ? 16 : 10;
+    const pinRad = (isTouch ? 24 : 14) / this.renderer.viewport.zoom;
     const bodyRad = isTouch ? 34 : 28;
-    const wireRad = isTouch ? 14 : 8;
+    const wireRad = (isTouch ? 18 : 9) / this.renderer.viewport.zoom;
 
     // 1. Check component pins first (for quick wiring)
     for (const c of circuit.components) {
@@ -107,8 +109,8 @@ export class EditorInteraction {
       this.draggingComp = null;
       this.wireStart = null;
       this.wireDraft = null;
-      this.wireDragging = false;
       this.panning = null;
+      this.state = 'pinching';
       const pts = Array.from(this.activePointers.values());
       this.pinchState = {
         dist: Math.hypot(pts[1].sx - pts[0].sx, pts[1].sy - pts[0].sy),
@@ -123,6 +125,7 @@ export class EditorInteraction {
 
     // Middle or right mouse pans from any point. Empty-space left drag also pans.
     if (e.button === 1 || e.button === 2) {
+      this.state = 'panning';
       this.panning = {
         startX: sx,
         startY: sy,
@@ -134,6 +137,7 @@ export class EditorInteraction {
 
     // Placing mode
     if (this.placingType) {
+      this.state = 'placing';
       this.cb.onPlaceComponent(this.placingType, gx, gy, this.placingRotation);
       return;
     }
@@ -141,6 +145,11 @@ export class EditorInteraction {
     const hit = this._hitTest(wx, wy, e.pointerType === 'touch');
     if (!hit && !this.wireStart) {
       this.panning = { startX: sx, startY: sy, vpX: this.renderer.viewport.x, vpY: this.renderer.viewport.y };
+      if (this.selection) {
+        this.selection = null;
+        this.cb.onSelectionChange(null);
+      }
+      this.state = 'panning';
       return;
     }
 
@@ -150,9 +159,12 @@ export class EditorInteraction {
       if (!this.wireStart && endpoint) {
         this.wireStart = endpoint;
         this.wireDraft = { x1: endpoint.x, y1: endpoint.y, x2: endpoint.x, y2: endpoint.y };
+        this.state = 'wiring';
       } else if (this.wireStart && endpoint) {
-        this._commitWire(this.wireStart.x, this.wireStart.y, endpoint.x, endpoint.y);
+        const start = this.wireStart;
         this.wireStart = this.wireDraft = null;
+        this.state = 'idle';
+        this._commitWire(start.x, start.y, endpoint.x, endpoint.y);
       }
       this.cb.onStateChange();
       return;
@@ -171,6 +183,7 @@ export class EditorInteraction {
           origY: comp.y,
           moved: false
         };
+        this.state = 'moving';
       }
     } else if (hit?.kind === 'wire') {
       // Shift+click wire selects the whole electrical node; normal click selects the wire
@@ -240,6 +253,7 @@ export class EditorInteraction {
       const endY = target?.y ?? gy;
       this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: endX, y2: endY, valid: Boolean(target) };
       this.hover = target;
+      this.state = 'wiring';
       return;
     }
 
@@ -248,7 +262,7 @@ export class EditorInteraction {
 
   _connectionTarget(wx, wy, isTouch = false) {
     const circuit = this.cb.getCircuit();
-    const radius = isTouch ? 20 : 14;
+    const radius = (isTouch ? 24 : 14) / this.renderer.viewport.zoom;
     let best = null;
     let bestDist = radius;
     for (const c of circuit.components) {
@@ -259,7 +273,7 @@ export class EditorInteraction {
     }
     for (const w of circuit.wires) {
       const d = pointToSegmentDist(wx, wy, w.x1, w.y1, w.x2, w.y2);
-      if (d <= bestDist) {
+      if (d < bestDist) {
         const x = snapToGrid(wx), y = snapToGrid(wy);
         if (circuit.isConnectionPoint(x, y)) { bestDist = d; best = { kind: 'wire', id: w.id, x, y }; }
       }
@@ -279,6 +293,7 @@ export class EditorInteraction {
       }
       this.draggingComp = null;
     }
+    this.state = this.wireStart ? 'wiring' : 'idle';
   }
 
   _onDblClick(e) {

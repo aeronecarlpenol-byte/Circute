@@ -70,7 +70,7 @@ class CircuteApp {
       this.isDirty = false;
       this.resetTransient();
       this.renderer.centerView(this.circuit);
-      this._flashHint('Click a component in the library to place, or press <strong>W</strong> to draw wires.');
+      this._flashHint('Click a component in the library to place. Click a terminal to start a wire; drag empty space to pan.');
       this.solveNow();
       this.syncUI();
     };
@@ -491,7 +491,7 @@ class CircuteApp {
           this._closeMobileDrawers?.();
           this._flashHint(`Tap or click on workspace to place <strong>${type}</strong>. Press <strong>R</strong> to rotate, <strong>Esc</strong> to cancel.`);
         } else {
-          this._flashHint('Click a component in the library to place, or press <strong>W</strong> to draw wires.');
+          this._flashHint('Click a component in the library to place. Click a terminal to start a wire; drag empty space to pan.');
         }
         this.syncUI();
       }

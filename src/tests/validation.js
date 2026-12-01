@@ -5,6 +5,7 @@ import { analyzePower } from '../analysis/power.js';
 import { analyzeNodeKCL, findFundamentalLoops } from '../analysis/fundamental.js';
 import { analyzeTheveninNorton } from '../analysis/theveninNorton.js';
 import { getComponentPins } from '../core/components.js';
+import { EditorInteraction } from '../editor/interaction.js';
 
 function approxEqual(a, b, tol = 1e-6) {
   return Math.abs(a - b) <= tol;
@@ -429,6 +430,79 @@ export function runAllValidationTests() {
     crossing.addWire(-40, 0, 40, 0, false);
     crossing.addWire(0, -40, 0, 40, false);
     assert('Phase 12: Crossings without a shared endpoint stay separate', crossing.extractNetlist().nodes.size === 2);
+  }
+
+  // --- Automatic interaction state and pointer handling ---
+  {
+    const listeners = {};
+    const originalWindow = globalThis.window;
+    const originalWindowAddEventListener = originalWindow?.addEventListener;
+    if (originalWindow) originalWindow.addEventListener = (type, fn) => { listeners[type] = fn; };
+    else globalThis.window = { addEventListener: (type, fn) => { listeners[type] = fn; } };
+    const canvas = {
+      addEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0 })
+    };
+    const renderer = {
+      viewport: { x: 0, y: 0, zoom: 1 },
+      screenToWorld: (x, y) => ({ x: (x - renderer.viewport.x) / renderer.viewport.zoom, y: (y - renderer.viewport.y) / renderer.viewport.zoom })
+    };
+    const circuit = new Circuit({ components: [], wires: [] });
+    const first = circuit.addComponent('resistor', 0, 0, 0, null, 'R1', false);
+    const second = circuit.addComponent('resistor', 160, 0, 0, null, 'R2', false);
+    const notifications = { selection: [], mutated: 0 };
+    const editor = new EditorInteraction(canvas, renderer, {
+      getCircuit: () => circuit,
+      getNetlist: () => circuit.extractNetlist(),
+      onPlaceComponent() {},
+      onSelectionChange: (selection) => notifications.selection.push(selection),
+      onCircuitMutated: () => { notifications.mutated++; },
+      onStateChange() {},
+      onZoomChange() {}
+    });
+    const down = (x, y, pointerType = 'mouse', pointerId = 1) => editor._onPointerDown({ clientX: x, clientY: y, pointerId, pointerType, button: 0, shiftKey: false });
+    const up = (pointerId = 1) => editor._onPointerUp({ pointerId });
+
+    down(first.x, first.y);
+    assert('Interaction: Body click selects the component', editor.selection?.kind === 'component' && editor.selection.id === first.id);
+    up();
+
+    const firstPin = getComponentPins(first)[1];
+    const secondPin = getComponentPins(second)[0];
+    editor.selection = null;
+    down(firstPin.x, firstPin.y);
+    assert('Interaction: Terminal click starts preview without selecting body', editor.state === 'wiring' && editor.wireStart?.x === firstPin.x && editor.selection === null);
+    up();
+    down(80, 100);
+    assert('Interaction: Invalid empty click keeps wire preview active', editor.state === 'wiring' && circuit.wires.length === 0);
+    up();
+    down(secondPin.x, secondPin.y);
+    assert('Interaction: Valid terminal click completes wire', editor.state === 'idle' && !editor.wireStart && circuit.wires.length === 1);
+    up();
+
+    down(first.x, first.y);
+    editor._onPointerMove({ clientX: first.x + 20, clientY: first.y, pointerId: 1, pointerType: 'mouse' });
+    up();
+    assert('Interaction: Dragging component body moves it', first.x === 20 && editor.state === 'idle');
+
+    editor.selection = { kind: 'component', id: first.id };
+    down(400, 300);
+    assert('Interaction: Empty canvas clears selection and starts panning', editor.selection === null && editor.state === 'panning');
+    editor._onPointerMove({ clientX: 420, clientY: 310, pointerId: 1, pointerType: 'mouse' });
+    assert('Interaction: Empty canvas drag pans viewport', renderer.viewport.x === 20 && renderer.viewport.y === 10);
+    up();
+
+    const movedPin = getComponentPins(first)[1];
+    down(movedPin.x * renderer.viewport.zoom + renderer.viewport.x, movedPin.y * renderer.viewport.zoom + renderer.viewport.y);
+    listeners.keydown({ key: 'Escape' });
+    assert('Interaction: Escape cancels wire preview', editor.state === 'idle' && !editor.wireStart && !editor.wireDraft);
+
+    renderer.viewport.zoom = 0.5;
+    down((movedPin.x + 34) * renderer.viewport.zoom + renderer.viewport.x, movedPin.y * renderer.viewport.zoom + renderer.viewport.y, 'touch');
+    assert('Interaction: Touch terminal target remains reachable when zoomed out', editor.state === 'wiring');
+    listeners.keydown({ key: 'Escape' });
+    if (originalWindow) originalWindow.addEventListener = originalWindowAddEventListener;
+    else delete globalThis.window;
   }
 
   return results;

@@ -213,12 +213,9 @@ export class ModalManager {
             </p>
           </div>
           <div class="equation-box" style="font-size:11px;">Keyboard Shortcuts:
-  V         Select / Move tool
-  W         Draw Wire tool (or click any terminal pin)
-  H         Pan workspace
   R         Rotate selected component / placement 90°
   Del       Delete selected component or wire
-  Esc       Cancel placement / wire draft
+  Esc       Cancel placement / wire preview
   Ctrl+Z    Undo
   Ctrl+Y    Redo
   Ctrl+S    Save circuit locally</div>
@@ -237,3 +234,4 @@ export class ModalManager {
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+
