@@ -764,7 +764,8 @@ export class SchematicRenderer {
       let yOff = isVertical ? comp.y + 8 : comp.y + 24;
       const lines = [];
       if (overlays.voltage && meas.V !== undefined) {
-        lines.push({ text: `V=${formatValue(meas.V, 'V', 3)}`, color: '#38bdf8' });
+        const displayV = comp.type === 'resistor' ? Math.abs(meas.V) : meas.V;
+        lines.push({ text: `V=${formatValue(displayV, 'V', 3)}`, color: '#38bdf8' });
       }
       if (overlays.current && meas.I !== undefined) {
         lines.push({ text: `I=${formatValue(meas.I, 'A', 3)}`, color: '#f59e0b' });

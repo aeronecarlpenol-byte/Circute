@@ -77,7 +77,7 @@ function renderOverview(container, circuit, solution, netlist, callbacks) {
         <button class="btn" data-select-comp="${r.id}" style="width:100%;justify-content:space-between;margin-bottom:4px;height:auto;padding:6px 8px;">
           <span style="font-weight:600">${r.label} <span style="color:var(--text-muted)">(${formatValue(r.props.resistance, 'Ω')})</span></span>
           <span style="font-family:var(--font-mono);font-size:11px;color:var(--color-voltage)">
-            ${m ? `${formatValue(m.V, 'V', 3)} · ${formatValue(m.I, 'A', 3)}` : '—'}
+            ${m ? `${formatValue(Math.abs(m.V), 'V', 3)} · ${formatValue(m.I, 'A', 3)}` : '—'}
           </span>
         </button>
       `;
@@ -137,7 +137,7 @@ function renderComponentInspector(container, comp, solution, netlist, callbacks)
       <div class="inspector-section">
         <div class="inspector-title">
           <span>Resistor Measurements</span>
-          <span style="font-size:10px;color:var(--accent-blue)">V_R = V1 - V2</span>
+          <span style="font-size:10px;color:var(--accent-blue)">V = |V1 - V2|</span>
         </div>
         ${meas ? `
           <table class="measurement-table">
@@ -146,7 +146,7 @@ function renderComponentInspector(container, comp, solution, netlist, callbacks)
             </thead>
             <tbody>
               <tr><td>Resistance</td><td>R</td><td class="val">${formatValue(meas.R, 'Ω', 5)}</td></tr>
-              <tr><td>Voltage drop</td><td>V</td><td class="val val-v">${formatValue(meas.V, 'V', 5)}</td></tr>
+              <tr><td>Voltage</td><td>V</td><td class="val val-v">${formatValue(Math.abs(meas.V), 'V', 5)}</td></tr>
               <tr><td>Current</td><td>I</td><td class="val val-i">${formatValue(meas.I, 'A', 5)}</td></tr>
               <tr><td>Power</td><td>P</td><td class="val val-p">${formatValue(meas.P, 'W', 5)}</td></tr>
               <tr><td>Terminal 1</td><td>V1</td><td class="val val-v">${formatValue(meas.V1, 'V', 5)}</td></tr>
