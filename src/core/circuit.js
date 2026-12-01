@@ -316,12 +316,51 @@ export class Circuit {
     return { ok: true, component: comp, insertedOnWire: false };
   }
 
+  _isSegmentInsideExistingWire(x1, y1, x2, y2) {
+    const isHoriz = y1 === y2;
+    const isVert = x1 === x2;
+    if (!isHoriz && !isVert) return false;
+    const min = isHoriz ? Math.min(x1, x2) : Math.min(y1, y2);
+    const max = isHoriz ? Math.max(x1, x2) : Math.max(y1, y2);
+    const axis = isHoriz ? y1 : x1;
+
+    for (const w of this.wires) {
+      if (isHoriz && w.y1 === w.y2 && w.y1 === axis) {
+        const wMin = Math.min(w.x1, w.x2);
+        const wMax = Math.max(w.x1, w.x2);
+        if (wMin <= min && wMax >= max) return true;
+      } else if (isVert && w.x1 === w.x2 && w.x1 === axis) {
+        const wMin = Math.min(w.y1, w.y2);
+        const wMax = Math.max(w.y1, w.y2);
+        if (wMin <= min && wMax >= max) return true;
+      }
+    }
+    return false;
+  }
+
+  _segmentsCollinearOverlap(a, b) {
+    if (a.y1 === a.y2 && b.y1 === b.y2 && a.y1 === b.y1) {
+      const overlap = Math.min(Math.max(a.x1, a.x2), Math.max(b.x1, b.x2)) - Math.max(Math.min(a.x1, a.x2), Math.min(b.x1, b.x2));
+      return overlap > 0;
+    }
+    if (a.x1 === a.x2 && b.x1 === b.x2 && a.x1 === b.x1) {
+      const overlap = Math.min(Math.max(a.y1, a.y2), Math.max(b.y1, b.y2)) - Math.max(Math.min(a.y1, a.y2), Math.min(b.y1, b.y2));
+      return overlap > 0;
+    }
+    return false;
+  }
+
   addWire(x1, y1, x2, y2, recordHistory = true) {
     const sx1 = snapToGrid(x1);
     const sy1 = snapToGrid(y1);
     const sx2 = snapToGrid(x2);
     const sy2 = snapToGrid(y2);
     if (sx1 === sx2 && sy1 === sy2) return null;
+
+    // Prevent putting a wire inside an existing wire
+    if (this._isSegmentInsideExistingWire(sx1, sy1, sx2, sy2)) {
+      return null;
+    }
 
     if (recordHistory) this.snapshot();
 
@@ -333,13 +372,14 @@ export class Circuit {
     const newSegments = this._splitSegmentByExistingPoints(sx1, sy1, sx2, sy2);
     const added = [];
     for (const seg of newSegments) {
-      // Avoid duplicate wire
-      const dup = this.wires.find(
+      // Avoid duplicate or collinearly overlapping wire
+      const dupOrOverlap = this.wires.some(
         (w) =>
           (w.x1 === seg.x1 && w.y1 === seg.y1 && w.x2 === seg.x2 && w.y2 === seg.y2) ||
-          (w.x1 === seg.x2 && w.y1 === seg.y2 && w.x2 === seg.x1 && w.y2 === seg.y1)
+          (w.x1 === seg.x2 && w.y1 === seg.y2 && w.x2 === seg.x1 && w.y2 === seg.y1) ||
+          this._segmentsCollinearOverlap(w, seg)
       );
-      if (!dup) {
+      if (!dupOrOverlap) {
         const wire = {
           id: `w_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           x1: seg.x1,

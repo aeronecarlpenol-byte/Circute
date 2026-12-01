@@ -395,6 +395,15 @@ export function runAllValidationTests() {
     cShort.addWire(0, 0, 40, 0, false);
     const inv = cShort.placeComponentSmart('resistor', 20, 0, 0, { resistance: 10 }, 'R1', true);
     assert('Phase 11 (Invalid): Short wire (<80px) rejected without mutating circuit', !inv.ok && cShort.components.length === 0 && cShort.wires.length === 1);
+
+    // Prevent putting a wire inside an existing wire
+    const cOverlap = new Circuit({ name: 'NoWireOverlap', components: [], wires: [] });
+    const origW = cOverlap.addWire(0, 0, 120, 0, false);
+    const innerW = cOverlap.addWire(20, 0, 80, 0, true);
+    assert(
+      'Wire Engine: Cannot put a wire inside an existing wire',
+      innerW === null && cOverlap.wires.length === 1 && cOverlap.wires[0].id === origW.id
+    );
   }
 
   return results;
