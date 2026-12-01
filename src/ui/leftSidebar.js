@@ -14,6 +14,7 @@ const MINI_SVGS = {
   vcvs: '<svg viewBox="0 0 40 24"><polygon points="20,4 30,12 20,20 10,12"/><path d="M2 8h11M2 16h11M27 8h11M27 16h11"/></svg>',
   vccs: '<svg viewBox="0 0 40 24"><polygon points="20,4 30,12 20,20 10,12"/><path d="M2 8h11M2 16h11M27 8h11M27 16h11M20 15V9"/></svg>',
   spst_switch: '<svg viewBox="0 0 40 24"><path d="M2 14h11l13-7M27 14h11"/><circle cx="13" cy="14" r="1.5" fill="currentColor"/><circle cx="27" cy="14" r="1.5" fill="currentColor"/></svg>',
+  spdt_switch: '<svg viewBox="0 0 40 24"><path d="M2 12h11l13-6M27 6h11M27 18h11"/><circle cx="13" cy="12" r="1.5" fill="currentColor"/><circle cx="27" cy="6" r="1.5" fill="currentColor"/><circle cx="27" cy="18" r="1.5" fill="currentColor"/></svg>',
   diode: '<svg viewBox="0 0 40 24"><path d="M2 12h12M26 12h12M26 6v12"/><polygon points="14,6 14,18 26,12"/></svg>',
   led: '<svg viewBox="0 0 40 24"><path d="M2 14h12M26 14h12M26 8v12M22 6l4-4M27 7l4-4"/><polygon points="14,8 14,20 26,14"/></svg>'
 };
@@ -26,6 +27,7 @@ export function renderLeftSidebar(container, searchInput, activePlacingType, onS
     for (const cat of COMPONENT_CATEGORIES) {
       const items = Object.values(COMPONENT_DEFS).filter(
         (d) =>
+          !d.hiddenFromLibrary &&
           d.category === cat.id &&
           (!q || d.name.toLowerCase().includes(q) || d.description.toLowerCase().includes(q) || d.prefix.toLowerCase().includes(q))
       );

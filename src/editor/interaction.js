@@ -208,6 +208,10 @@ export class EditorInteraction {
         this.cb.getCircuit().snapshot();
         comp.props.closed = !comp.props.closed;
         this.cb.onCircuitMutated(true);
+      } else if (comp && comp.type === 'spdt_switch') {
+        this.cb.getCircuit().snapshot();
+        comp.props.position = (comp.props.position || 'A') === 'A' ? 'B' : 'A';
+        this.cb.onCircuitMutated(true);
       }
     } else if (hit?.kind === 'wire' && hit.nodeId !== undefined) {
       this.selection = { kind: 'node', id: hit.nodeId };

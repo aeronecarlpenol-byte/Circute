@@ -282,6 +282,28 @@ export class SchematicRenderer {
         ctx.stroke();
         break;
 
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
+
       case 'potentiometer':
         ctx.beginPath();
         ctx.moveTo(-40, 0);
@@ -305,6 +327,28 @@ export class SchematicRenderer {
         ctx.stroke();
         break;
 
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
+
       case 'capacitor':
         ctx.beginPath();
         ctx.moveTo(-40, 0);
@@ -318,6 +362,28 @@ export class SchematicRenderer {
         ctx.stroke();
         break;
 
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
+
       case 'inductor':
         ctx.beginPath();
         ctx.moveTo(-40, 0);
@@ -328,6 +394,28 @@ export class SchematicRenderer {
         ctx.lineTo(40, 0);
         ctx.stroke();
         break;
+
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
 
       case 'dc_voltage':
       case 'ac_voltage':
@@ -389,6 +477,28 @@ export class SchematicRenderer {
         ctx.stroke();
         break;
 
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
+
       case 'vcvs':
       case 'vccs':
         // Diamond
@@ -436,6 +546,28 @@ export class SchematicRenderer {
         ctx.stroke();
         break;
 
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
+
       case 'diode':
       case 'led':
         ctx.beginPath();
@@ -482,6 +614,28 @@ export class SchematicRenderer {
         ctx.lineTo(4, 10);
         ctx.stroke();
         break;
+
+      case 'spdt_switch': {
+        const posA = (comp.props.position || 'A') === 'A';
+        ctx.beginPath();
+        ctx.moveTo(-40, 0);
+        ctx.lineTo(-14, 0);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(40, -20);
+        ctx.moveTo(14, 20);
+        ctx.lineTo(40, 20);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -20, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, 20, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, posA ? -20 : 20);
+        ctx.stroke();
+        break;
+      }
 
       case 'junction':
         ctx.beginPath();

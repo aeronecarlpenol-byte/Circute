@@ -6,11 +6,9 @@
 export const GRID_SIZE = 20;
 
 export const COMPONENT_CATEGORIES = [
-  { id: 'reference', label: 'Reference & Wiring' },
+  { id: 'sources', label: 'Sources' },
   { id: 'passive', label: 'Passive Components' },
-  { id: 'sources', label: 'Electrical Sources' },
-  { id: 'switching', label: 'Switching' },
-  { id: 'semiconductor', label: 'Semiconductors' }
+  { id: 'other', label: 'Other Components' }
 ];
 
 export const COMPONENT_DEFS = {
@@ -18,7 +16,7 @@ export const COMPONENT_DEFS = {
     type: 'ground',
     name: 'Ground',
     prefix: 'GND',
-    category: 'reference',
+    category: 'other',
     description: 'Reference node (0 V)',
     pins: [{ id: 'gnd', label: '0V', dx: 0, dy: -20 }],
     defaultProps: {},
@@ -28,7 +26,7 @@ export const COMPONENT_DEFS = {
     type: 'junction',
     name: 'Junction',
     prefix: 'J',
-    category: 'reference',
+    category: 'other',
     description: 'Explicit wire connection node',
     pins: [{ id: 'j', label: 'J', dx: 0, dy: 0 }],
     defaultProps: {},
@@ -148,6 +146,7 @@ export const COMPONENT_DEFS = {
     name: 'Pulse Source',
     prefix: 'VP',
     category: 'sources',
+    hiddenFromLibrary: true,
     description: 'Square/pulse voltage source for transient analysis',
     pins: [
       { id: 'pos', label: '+', dx: 0, dy: -40 },
@@ -166,6 +165,7 @@ export const COMPONENT_DEFS = {
     name: 'VCVS (E)',
     prefix: 'E',
     category: 'sources',
+    hiddenFromLibrary: true,
     description: 'Voltage-Controlled Voltage Source: Vout = Gain · (Vctrl+ - Vctrl-)',
     pins: [
       { id: 'outPos', label: 'Out+', dx: 40, dy: -20 },
@@ -183,6 +183,7 @@ export const COMPONENT_DEFS = {
     name: 'VCCS (G)',
     prefix: 'G',
     category: 'sources',
+    hiddenFromLibrary: true,
     description: 'Voltage-Controlled Current Source: Iout = gm · (Vctrl+ - Vctrl-)',
     pins: [
       { id: 'outPos', label: 'Out+', dx: 40, dy: -20 },
@@ -199,7 +200,7 @@ export const COMPONENT_DEFS = {
     type: 'spst_switch',
     name: 'SPST Switch',
     prefix: 'SW',
-    category: 'switching',
+    category: 'other',
     description: 'Single-pole single-throw toggle switch',
     pins: [
       { id: 'p1', label: '1', dx: -40, dy: 0 },
@@ -210,11 +211,27 @@ export const COMPONENT_DEFS = {
       { key: 'closed', label: 'Switch State', unit: '', type: 'boolean' }
     ]
   },
+  spdt_switch: {
+    type: 'spdt_switch',
+    name: 'SPDT Switch',
+    prefix: 'SW',
+    category: 'other',
+    description: 'Single-pole double-throw switch (COM to A or B)',
+    pins: [
+      { id: 'com', label: 'COM', dx: -40, dy: 0 },
+      { id: 'a', label: 'A', dx: 40, dy: -20 },
+      { id: 'b', label: 'B', dx: 40, dy: 20 }
+    ],
+    defaultProps: { position: 'A' },
+    propSchema: [
+      { key: 'position', label: 'Throw Position', unit: '', type: 'select', options: ['A', 'B'] }
+    ]
+  },
   diode: {
     type: 'diode',
     name: 'Diode',
     prefix: 'D',
-    category: 'semiconductor',
+    category: 'other',
     description: 'Nonlinear Shockley diode (Vf ≈ 0.7 V)',
     pins: [
       { id: 'anode', label: 'A', dx: -40, dy: 0 },
@@ -230,7 +247,7 @@ export const COMPONENT_DEFS = {
     type: 'led',
     name: 'LED',
     prefix: 'LED',
-    category: 'semiconductor',
+    category: 'other',
     description: 'Light-Emitting Diode (Vf ≈ 2.0 V)',
     pins: [
       { id: 'anode', label: 'A', dx: -40, dy: 0 },

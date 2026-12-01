@@ -6,7 +6,6 @@ import { PRESET_CIRCUITS } from './storage/presets.js';
 import { saveProject } from './storage/projects.js';
 import { renderLeftSidebar } from './ui/leftSidebar.js';
 import { renderRightSidebar } from './ui/rightSidebar.js';
-import { renderBottomPanel } from './ui/bottomPanel.js';
 import { ModalManager } from './ui/modals.js';
 
 class CircuteApp {
@@ -16,13 +15,10 @@ class CircuteApp {
     this.autoSolve = true;
     this.isPaused = false;
     this.isTransientRunning = false;
+    this.simSpeed = 1.0;
     this.simTime = 0;
     this.transientDt = 1e-4; // 0.1 ms
     this.transientState = new Map();
-
-    this.activeTab = 'results';
-    this.analysisTopic = 'ohms_law';
-    this.theveninNodes = { nodeA: 1, nodeB: 0 };
 
     this.overlays = {
       voltage: true,
@@ -141,27 +137,17 @@ class CircuteApp {
       this.syncUI();
     });
 
-    document.getElementById('btn-sim-step').addEventListener('click', () => {
-      this.isPaused = false;
-      if (this._hasReactiveOrTimeSources()) {
-        this.stepTransient();
-      } else {
-        this.solveNow();
-      }
-      this.syncUI();
-    });
-
     document.getElementById('btn-sim-reset').addEventListener('click', () => {
       this.resetTransient();
       this.solveNow();
       this.syncUI();
     });
 
-    const autoChk = document.getElementById('chk-auto-solve');
-    autoChk.addEventListener('change', () => {
-      this.autoSolve = autoChk.checked;
-      if (this.autoSolve) this.solveNow();
-      this.syncUI();
+    const speedSlider = document.getElementById('sim-speed-slider');
+    const speedLabel = document.getElementById('sim-speed-label');
+    speedSlider.addEventListener('input', () => {
+      this.simSpeed = parseFloat(speedSlider.value) || 1.0;
+      speedLabel.textContent = `${this.simSpeed.toFixed(2).replace(/\.00$/, '.0')}x`;
     });
 
     // Overlay checkboxes
@@ -177,20 +163,6 @@ class CircuteApp {
     bindOverlay('ov-power', 'power');
     bindOverlay('ov-nodes', 'nodes');
     bindOverlay('ov-flow', 'flow');
-
-    // Bottom tabs
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.activeTab = btn.dataset.tab;
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        document.getElementById('bottom-panel').classList.remove('collapsed');
-        this.syncBottomPanel();
-      });
-    });
-
-    document.getElementById('btn-toggle-bottom').addEventListener('click', () => {
-      document.getElementById('bottom-panel').classList.toggle('collapsed');
-    });
 
     // Mobile nav
     const leftSb = document.getElementById('sidebar-left');
@@ -397,9 +369,15 @@ class CircuteApp {
       statusText.textContent = errCount > 0 ? `${errCount} Error(s)` : 'Not Solved';
     }
 
-    const diagBadge = document.getElementById('diag-count-badge');
-    diagBadge.textContent = String(diags.length);
-    diagBadge.className = `tab-badge ${errCount > 0 ? 'error' : diags.length === 0 ? 'success' : ''}`;
+    const inlineDiag = document.getElementById('sim-inline-diag');
+    const firstIssue = diags.find((d) => d.severity === 'error') || diags.find((d) => d.severity === 'warning');
+    if (firstIssue) {
+      inlineDiag.textContent = `${firstIssue.title}${firstIssue.fix ? ' — ' + firstIssue.fix : ''}`;
+      inlineDiag.style.color = firstIssue.severity === 'error' ? 'var(--color-error)' : 'var(--color-warning)';
+    } else {
+      inlineDiag.textContent = 'Circuit connected and solved.';
+      inlineDiag.style.color = 'var(--text-secondary)';
+    }
 
     const timeReadout = document.getElementById('sim-time-readout');
     timeReadout.textContent = this.simTime > 0 ? `t = ${(this.simTime * 1000).toFixed(2)} ms` : 'DC Steady-State';
@@ -447,42 +425,12 @@ class CircuteApp {
         onDeleteSelected: () => this.deleteSelected()
       }
     );
-
-    this.syncBottomPanel();
-  }
-
-  syncBottomPanel() {
-    renderBottomPanel(
-      document.getElementById('bottom-content'),
-      this.activeTab,
-      {
-        circuit: this.circuit,
-        solution: this.solution,
-        selection: this.interaction.selection,
-        analysisTopic: this.analysisTopic,
-        theveninNodes: this.theveninNodes
-      },
-      {
-        onSelect: (sel) => {
-          this.interaction.selection = sel;
-          this.syncUI();
-        },
-        onChangeAnalysisTopic: (topic) => {
-          this.analysisTopic = topic;
-          this.syncBottomPanel();
-        },
-        onChangeTheveninNodes: (a, b) => {
-          this.theveninNodes = { nodeA: a, nodeB: b };
-          this.syncBottomPanel();
-        }
-      }
-    );
   }
 
   _startRenderLoop() {
     let lastTs = performance.now();
     const tick = (now) => {
-      const dtAnim = Math.min(0.05, (now - lastTs) / 1000);
+      const dtAnim = Math.min(0.05, (now - lastTs) / 1000) * this.simSpeed;
       lastTs = now;
 
       if (this.isTransientRunning && !this.isPaused) {

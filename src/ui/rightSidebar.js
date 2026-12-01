@@ -1,6 +1,5 @@
 import { COMPONENT_DEFS } from '../core/components.js';
 import { formatValue, parseSIValue } from '../core/units.js';
-import { analyzeNodeKCL } from '../analysis/fundamental.js';
 
 export function renderRightSidebar(container, titleEl, state, callbacks) {
   const { circuit, solution, selection } = state;
@@ -75,7 +74,7 @@ function renderOverview(container, circuit, solution, netlist, callbacks) {
   }
 
   if (nodes.length > 0) {
-    html += `<div class="inspector-section"><div class="inspector-title">Nodes (Click for KCL)</div>`;
+    html += `<div class="inspector-section"><div class="inspector-title">Node Voltages</div>`;
     for (const n of nodes) {
       const v = solution?.valid ? solution.nodeVoltages.get(n.id) : null;
       html += `
@@ -86,6 +85,22 @@ function renderOverview(container, circuit, solution, netlist, callbacks) {
       `;
     }
     html += `</div>`;
+  }
+
+  const diags = (solution?.diagnostics || []).filter((d) => d.severity === 'error' || d.severity === 'warning');
+  if (diags.length > 0) {
+    html += `<div class="inspector-section"><div class="inspector-title">Circuit Checks</div><div class="diag-list">`;
+    for (const d of diags) {
+      html += `
+        <div class="diag-item ${d.severity}">
+          <div>
+            <div class="diag-title">${d.title}</div>
+            <div class="diag-desc">${d.fix || d.message}</div>
+          </div>
+        </div>
+      `;
+    }
+    html += `</div></div>`;
   }
 
   container.innerHTML = html;
@@ -288,56 +303,35 @@ function renderWireInspector(container, wire, solution, netlist, callbacks) {
   container.querySelector('#wire-delete')?.addEventListener('click', () => callbacks.onDeleteSelected());
 }
 
-function renderNodeInspector(container, nodeId, circuit, solution, netlist, callbacks) {
+function renderNodeInspector(container, nodeId, circuit, solution, netlist) {
   const ninfo = netlist.nodes.get(nodeId);
   if (!ninfo) {
     container.innerHTML = '<p style="color:var(--text-muted)">Node not found.</p>';
     return;
   }
 
-  const kcl = solution?.valid ? analyzeNodeKCL(circuit, solution, nodeId) : null;
   const nv = solution?.valid ? solution.nodeVoltages.get(nodeId) : null;
+  const connectedNames = Array.from(new Set(ninfo.pins.filter((p) => p.compType !== 'junction').map((p) => `${p.compLabel}.${p.pinLabel}`)));
 
-  let html = `
+  container.innerHTML = `
     <div class="inspector-section">
       <div class="inspector-title">Node ${ninfo.label}</div>
       <table class="measurement-table">
-        <tr><td>Node Identifier</td><td class="val">${ninfo.label}</td></tr>
-        <tr><td>Node Voltage</td><td class="val val-v">${nv !== null && nv !== undefined ? formatValue(nv, 'V', 5) : '—'}</td></tr>
+        <tr><td>Node</td><td class="val">${ninfo.label}</td></tr>
+        <tr><td>Voltage (vs GND)</td><td class="val val-v">${nv !== null && nv !== undefined ? formatValue(nv, 'V', 5) : '—'}</td></tr>
         <tr><td>Connected Pins</td><td class="val">${ninfo.pins.length}</td></tr>
         <tr><td>Connected Wires</td><td class="val">${ninfo.wireIds.length}</td></tr>
       </table>
     </div>
-  `;
-
-  if (kcl) {
-    html += `
+    ${connectedNames.length > 0 ? `
       <div class="inspector-section">
-        <div class="inspector-title">
-          <span>KCL Verification</span>
-          <span class="tab-badge ${kcl.kclSatisfied ? 'success' : 'error'}">${kcl.kclSatisfied ? 'PASS' : 'FAIL'}</span>
-        </div>
-        <table class="measurement-table">
-          <thead><tr><th>Branch</th><th style="text-align:right">I Entering</th></tr></thead>
-          <tbody>
-            ${kcl.branches.map((b) => `
-              <tr>
-                <td>${b.label}.${b.pin}</td>
-                <td class="val val-i">${b.iEntering >= 0 ? '+' : ''}${formatValue(b.iEntering, 'A', 4)}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-        <div style="margin-top:8px;font-family:var(--font-mono);font-size:11px;display:grid;gap:3px;">
-          <div>ΣI entering = <span style="color:var(--color-current)">${formatValue(kcl.sumEntering, 'A', 5)}</span></div>
-          <div>ΣI leaving  = <span style="color:var(--color-current)">${formatValue(kcl.sumLeaving, 'A', 5)}</span></div>
-          <div>Difference  = <span>${formatValue(kcl.diff, 'A', 4)}</span></div>
+        <div class="inspector-title">Connected Terminals</div>
+        <div style="font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);display:grid;gap:4px;">
+          ${connectedNames.map((n) => `<div>• ${n}</div>`).join('')}
         </div>
       </div>
-    `;
-  }
-
-  container.innerHTML = html;
+    ` : ''}
+  `;
 }
 
 function escapeHtml(str) {

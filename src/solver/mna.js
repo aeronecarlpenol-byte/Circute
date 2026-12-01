@@ -168,6 +168,10 @@ export function solveCircuit(circuit, options = {}) {
       } else if (c.type === 'spst_switch') {
         const g = c.props.closed ? 1e6 : 1e-12; // 1 µΩ closed, 1 TΩ open
         stampG(nodes.p1, nodes.p2, g);
+      } else if (c.type === 'spdt_switch') {
+        const posA = (c.props.position || 'A') === 'A';
+        stampG(nodes.com, nodes.a, posA ? 1e6 : 1e-12);
+        stampG(nodes.com, nodes.b, posA ? 1e-12 : 1e6);
       } else if (c.type === 'capacitor') {
         if (isTransient) {
           const cap = c.props.capacitance ?? 1e-5;
@@ -421,6 +425,28 @@ export function solveCircuit(circuit, options = {}) {
       });
       addPinOutCurrent(pins[0].x, pins[0].y, -I);
       addPinOutCurrent(pins[1].x, pins[1].y, I);
+    } else if (c.type === 'spdt_switch') {
+      const vCom = nodeVoltages.get(nodes.com) ?? 0;
+      const vA = nodeVoltages.get(nodes.a) ?? 0;
+      const vB = nodeVoltages.get(nodes.b) ?? 0;
+      const posA = (c.props.position || 'A') === 'A';
+      const iA = (vCom - vA) * (posA ? 1e6 : 1e-12);
+      const iB = (vCom - vB) * (posA ? 1e-12 : 1e6);
+      const iCom = iA + iB;
+      const vDrop = posA ? vCom - vA : vCom - vB;
+      measurements.set(c.id, {
+        type: 'spdt_switch',
+        label: c.label,
+        V1: vCom,
+        V2: posA ? vA : vB,
+        V: vDrop,
+        I: iCom,
+        P: vDrop * iCom,
+        absorbed: true
+      });
+      addPinOutCurrent(pins[0].x, pins[0].y, -iCom);
+      addPinOutCurrent(pins[1].x, pins[1].y, iA);
+      addPinOutCurrent(pins[2].x, pins[2].y, iB);
     } else if (c.type === 'potentiometer') {
       const v1 = nodeVoltages.get(nodes.p1) ?? 0;
       const v2 = nodeVoltages.get(nodes.p2) ?? 0;
@@ -468,6 +494,28 @@ export function solveCircuit(circuit, options = {}) {
       });
       addPinOutCurrent(pins[0].x, pins[0].y, -I);
       addPinOutCurrent(pins[1].x, pins[1].y, I);
+    } else if (c.type === 'spdt_switch') {
+      const vCom = nodeVoltages.get(nodes.com) ?? 0;
+      const vA = nodeVoltages.get(nodes.a) ?? 0;
+      const vB = nodeVoltages.get(nodes.b) ?? 0;
+      const posA = (c.props.position || 'A') === 'A';
+      const iA = (vCom - vA) * (posA ? 1e6 : 1e-12);
+      const iB = (vCom - vB) * (posA ? 1e-12 : 1e6);
+      const iCom = iA + iB;
+      const vDrop = posA ? vCom - vA : vCom - vB;
+      measurements.set(c.id, {
+        type: 'spdt_switch',
+        label: c.label,
+        V1: vCom,
+        V2: posA ? vA : vB,
+        V: vDrop,
+        I: iCom,
+        P: vDrop * iCom,
+        absorbed: true
+      });
+      addPinOutCurrent(pins[0].x, pins[0].y, -iCom);
+      addPinOutCurrent(pins[1].x, pins[1].y, iA);
+      addPinOutCurrent(pins[2].x, pins[2].y, iB);
     } else if (c.type === 'dc_current') {
       const v1 = nodeVoltages.get(nodes.pos) ?? 0;
       const v2 = nodeVoltages.get(nodes.neg) ?? 0;
@@ -513,6 +561,28 @@ export function solveCircuit(circuit, options = {}) {
       });
       addPinOutCurrent(pins[0].x, pins[0].y, -I);
       addPinOutCurrent(pins[1].x, pins[1].y, I);
+    } else if (c.type === 'spdt_switch') {
+      const vCom = nodeVoltages.get(nodes.com) ?? 0;
+      const vA = nodeVoltages.get(nodes.a) ?? 0;
+      const vB = nodeVoltages.get(nodes.b) ?? 0;
+      const posA = (c.props.position || 'A') === 'A';
+      const iA = (vCom - vA) * (posA ? 1e6 : 1e-12);
+      const iB = (vCom - vB) * (posA ? 1e-12 : 1e6);
+      const iCom = iA + iB;
+      const vDrop = posA ? vCom - vA : vCom - vB;
+      measurements.set(c.id, {
+        type: 'spdt_switch',
+        label: c.label,
+        V1: vCom,
+        V2: posA ? vA : vB,
+        V: vDrop,
+        I: iCom,
+        P: vDrop * iCom,
+        absorbed: true
+      });
+      addPinOutCurrent(pins[0].x, pins[0].y, -iCom);
+      addPinOutCurrent(pins[1].x, pins[1].y, iA);
+      addPinOutCurrent(pins[2].x, pins[2].y, iB);
     } else if (c.type === 'inductor') {
       const v1 = nodeVoltages.get(nodes.p1) ?? 0;
       const v2 = nodeVoltages.get(nodes.p2) ?? 0;
@@ -537,6 +607,28 @@ export function solveCircuit(circuit, options = {}) {
       });
       addPinOutCurrent(pins[0].x, pins[0].y, -I);
       addPinOutCurrent(pins[1].x, pins[1].y, I);
+    } else if (c.type === 'spdt_switch') {
+      const vCom = nodeVoltages.get(nodes.com) ?? 0;
+      const vA = nodeVoltages.get(nodes.a) ?? 0;
+      const vB = nodeVoltages.get(nodes.b) ?? 0;
+      const posA = (c.props.position || 'A') === 'A';
+      const iA = (vCom - vA) * (posA ? 1e6 : 1e-12);
+      const iB = (vCom - vB) * (posA ? 1e-12 : 1e6);
+      const iCom = iA + iB;
+      const vDrop = posA ? vCom - vA : vCom - vB;
+      measurements.set(c.id, {
+        type: 'spdt_switch',
+        label: c.label,
+        V1: vCom,
+        V2: posA ? vA : vB,
+        V: vDrop,
+        I: iCom,
+        P: vDrop * iCom,
+        absorbed: true
+      });
+      addPinOutCurrent(pins[0].x, pins[0].y, -iCom);
+      addPinOutCurrent(pins[1].x, pins[1].y, iA);
+      addPinOutCurrent(pins[2].x, pins[2].y, iB);
     } else if (c.type === 'diode' || c.type === 'led') {
       const v1 = nodeVoltages.get(nodes.anode) ?? 0;
       const v2 = nodeVoltages.get(nodes.cathode) ?? 0;
@@ -558,6 +650,28 @@ export function solveCircuit(circuit, options = {}) {
       });
       addPinOutCurrent(pins[0].x, pins[0].y, -I);
       addPinOutCurrent(pins[1].x, pins[1].y, I);
+    } else if (c.type === 'spdt_switch') {
+      const vCom = nodeVoltages.get(nodes.com) ?? 0;
+      const vA = nodeVoltages.get(nodes.a) ?? 0;
+      const vB = nodeVoltages.get(nodes.b) ?? 0;
+      const posA = (c.props.position || 'A') === 'A';
+      const iA = (vCom - vA) * (posA ? 1e6 : 1e-12);
+      const iB = (vCom - vB) * (posA ? 1e-12 : 1e6);
+      const iCom = iA + iB;
+      const vDrop = posA ? vCom - vA : vCom - vB;
+      measurements.set(c.id, {
+        type: 'spdt_switch',
+        label: c.label,
+        V1: vCom,
+        V2: posA ? vA : vB,
+        V: vDrop,
+        I: iCom,
+        P: vDrop * iCom,
+        absorbed: true
+      });
+      addPinOutCurrent(pins[0].x, pins[0].y, -iCom);
+      addPinOutCurrent(pins[1].x, pins[1].y, iA);
+      addPinOutCurrent(pins[2].x, pins[2].y, iB);
     } else if (c.type === 'vccs') {
       const vop = nodeVoltages.get(nodes.outPos) ?? 0;
       const von = nodeVoltages.get(nodes.outNeg) ?? 0;

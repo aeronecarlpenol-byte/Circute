@@ -80,17 +80,6 @@
               <button id="btn-zoom-fit" class="btn btn-sm" title="Reset View">Fit</button>
             </div>
 
-            <div class="toolbar-pill">
-              <button id="btn-sim-run" class="btn btn-sm btn-primary" title="Run / Recalculate Simulation">Run</button>
-              <button id="btn-sim-pause" class="btn btn-sm" title="Pause Live Animation / Auto-Solve">Pause</button>
-              <button id="btn-sim-step" class="btn btn-sm" title="Step Simulation">Step</button>
-              <button id="btn-sim-reset" class="btn btn-sm" title="Reset Simulation State">Reset</button>
-              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 6px;color:var(--text-secondary);cursor:pointer;">
-                <input id="chk-auto-solve" type="checkbox" checked />
-                Auto
-              </label>
-            </div>
-
             <div id="sim-status-badge" class="status-badge">
               <span class="status-dot"></span>
               <span id="sim-status-text">Ready</span>
@@ -125,24 +114,23 @@
           </div>
         </div>
 
-        <!-- Bottom Panel: Diagnostics, Measurements Summary, Power, Analysis Center -->
-        <section id="bottom-panel" class="bottom-panel">
-          <div class="bottom-tabs">
-            <div class="tab-list">
-              <button class="tab-btn active" data-tab="results">Measurements</button>
-              <button class="tab-btn" data-tab="diagnostics">
-                Diagnostics <span id="diag-count-badge" class="tab-badge">0</span>
-              </button>
-              <button class="tab-btn" data-tab="power">Power Analysis</button>
-              <button class="tab-btn" data-tab="analysis">Analysis Center</button>
-              <button class="tab-btn" data-tab="thevenin">Thevenin &amp; Norton</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span id="sim-time-readout" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">DC Steady-State</span>
-              <button id="btn-toggle-bottom" class="btn btn-sm btn-icon" title="Collapse / Expand Bottom Panel">&#9662;</button>
-            </div>
+        <!-- Bottom Simulation Controls -->
+        <section id="bottom-controls" class="bottom-controls">
+          <div class="sim-controls-group">
+            <button id="btn-sim-run" class="btn btn-sm btn-primary" title="Play Simulation">Play</button>
+            <button id="btn-sim-pause" class="btn btn-sm" title="Pause Simulation">Pause</button>
+            <button id="btn-sim-reset" class="btn btn-sm" title="Reset Simulation">Reset</button>
+            <div class="toolbar-divider"></div>
+            <label class="speed-control" title="Simulation & animation speed">
+              <span>Speed</span>
+              <input id="sim-speed-slider" type="range" min="0.25" max="3" step="0.25" value="1" />
+              <span id="sim-speed-label" style="font-family:var(--font-mono);min-width:34px;">1.0x</span>
+            </label>
           </div>
-          <div id="bottom-content" class="bottom-content"></div>
+          <div class="sim-controls-status">
+            <span id="sim-inline-diag" style="font-size:12px;color:var(--text-secondary);"></span>
+            <span id="sim-time-readout" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">DC Steady-State</span>
+          </div>
         </section>
       </main>
 
