@@ -505,6 +505,42 @@ export function runAllValidationTests() {
     else delete globalThis.window;
   }
 
+  // --- Automatic wire routing and endpoint rerouting ---
+  {
+    const c = new Circuit({ components: [], wires: [] });
+    const a = c.addComponent('resistor', 0, 0, 0, null, 'RA', false);
+    const b = c.addComponent('resistor', 200, 0, 0, null, 'RB', false);
+    c.addComponent('resistor', 100, 0, 0, null, 'OBSTACLE', false);
+    const aPin = getComponentPins(a)[1], bPin = getComponentPins(b)[0];
+    const route = c.routeWirePath(aPin, bPin);
+    assert('Routing: Finds orthogonal path around an intervening component', Boolean(route && route.length > 2 && route.every((point) => point.x !== 100 || Math.abs(point.y) > 34)));
+    assert('Routing: Commits obstacle-avoiding path as connected wire segments', c.connectWire(aPin.x, aPin.y, bPin.x, bPin.y) && c.wires.length > 1);
+    assert('Routing: Moving a connected endpoint reroutes without breaking the net', c.moveComponent(a.id, 0, 100, false) && c.extractNetlist().componentNodes.get(b.id).p1 === c.extractNetlist().componentNodes.get(a.id).p2);
+    assert('Routing: Rotating a connected endpoint preserves its electrical node', c.rotateComponent(a.id, false) && c.extractNetlist().componentNodes.get(b.id).p1 === c.extractNetlist().componentNodes.get(a.id).p2);
+    const moveUndo = c.moveComponent(a.id, 0, 0, true);
+    c.undo();
+    assert('Routing: Undo restores rerouted component and wire geometry', moveUndo && c.components.find((item) => item.id === a.id).y === 100);
+
+    const overlap = new Circuit({ components: [], wires: [] });
+    const oa = overlap.addComponent('resistor', 0, 0, 0, null, 'OA', false);
+    const ob = overlap.addComponent('resistor', 200, 0, 0, null, 'OB', false);
+    overlap.addWire(80, 0, 120, 0, false);
+    const op = getComponentPins(oa)[1], oq = getComponentPins(ob)[0];
+    const alternative = overlap.routeWirePath(op, oq);
+    assert('Routing: Avoids collinear overlap with existing wire', Boolean(alternative && alternative.some((point) => point.y !== 0)));
+    overlap.connectWire(op.x, op.y, oq.x, oq.y);
+    const overlapNet = overlap.extractNetlist();
+    assert('Routing: New route stays electrically separate from avoided wire', overlapNet.componentNodes.get(oa.id).p2 === overlapNet.componentNodes.get(ob.id).p1 && overlapNet.wireNodes.get(overlap.wires[0].id) !== overlapNet.componentNodes.get(oa.id).p2);
+
+    const multi = new Circuit({ components: [], wires: [] });
+    const ma = multi.addComponent('resistor', 0, 0, 0, null, 'MA', false);
+    const mb = multi.addComponent('resistor', 200, 0, 0, null, 'MB', false);
+    multi.addComponent('resistor', 100, 0, 0, null, 'M1', false);
+    multi.addComponent('resistor', 100, -40, 0, null, 'M2', false);
+    const multiPath = multi.routeWirePath(getComponentPins(ma)[1], getComponentPins(mb)[0]);
+    assert('Routing: Routes around multiple aligned obstacles', Boolean(multiPath && multiPath.some((point) => point.y > 0)));
+  }
+
   return results;
 }
 

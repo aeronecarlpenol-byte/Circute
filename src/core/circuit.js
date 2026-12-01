@@ -1,4 +1,5 @@
 import { COMPONENT_DEFS, getComponentPins, snapToGrid } from './components.js';
+import { routeOrthogonal } from './router.js';
 
 /**
  * Core Circuit Data Model, Undo/Redo History, and Electrical Node Graph Extraction.
@@ -140,23 +141,27 @@ export class Circuit {
       });
 
       if (otherPinAtOld) {
-        // Shared node: bridge from old point to new point
-        this.addWire(op.x, op.y, np.x, np.y, false);
+        // Preserve the shared electrical node with a routed bridge to the moved terminal.
+        const path = routeOrthogonal(this, op, np);
+        if (!path) return false;
+        for (let j = 0; j < path.length - 1; j++) this.addWire(path[j].x, path[j].y, path[j + 1].x, path[j + 1].y, false);
       } else {
-        for (const w of this.wires) {
-          if (w.x1 === op.x && w.y1 === op.y) {
-            w.x1 = np.x;
-            w.y1 = np.y;
-          }
-          if (w.x2 === op.x && w.y2 === op.y) {
-            w.x2 = np.x;
-            w.y2 = np.y;
+        const attached = this.wires.filter((w) => (w.x1 === op.x && w.y1 === op.y) || (w.x2 === op.x && w.y2 === op.y));
+        for (const wire of attached) {
+          const start = wire.x1 === op.x && wire.y1 === op.y ? np : { x: wire.x1, y: wire.y1 };
+          const end = wire.x2 === op.x && wire.y2 === op.y ? np : { x: wire.x2, y: wire.y2 };
+          const path = routeOrthogonal(this, start, end, { ignoreWireIds: [wire.id] });
+          if (!path) return false;
+          this.wires = this.wires.filter((item) => item.id !== wire.id);
+          for (let j = 0; j < path.length - 1; j++) {
+            this.wires.push({ id: j === 0 ? wire.id : `w_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, x1: path[j].x, y1: path[j].y, x2: path[j + 1].x, y2: path[j + 1].y });
           }
         }
       }
     }
     // Remove any zero-length wires created by moving
     this.wires = this.wires.filter((w) => !(w.x1 === w.x2 && w.y1 === w.y2));
+    return true;
   }
 
   moveComponent(id, newX, newY, recordHistory = true) {
@@ -165,26 +170,35 @@ export class Circuit {
     const sx = snapToGrid(newX);
     const sy = snapToGrid(newY);
     if (sx === comp.x && sy === comp.y) return false;
+    const previous = { x: comp.x, y: comp.y, wires: structuredClone(this.wires) };
     if (recordHistory) this.snapshot();
 
     const oldPins = getComponentPins(comp);
     comp.x = sx;
     comp.y = sy;
     const newPins = getComponentPins(comp);
-    this._updateWiresForPinMove(comp, oldPins, newPins);
-    return true;
+    if (this._updateWiresForPinMove(comp, oldPins, newPins)) return true;
+    comp.x = previous.x;
+    comp.y = previous.y;
+    this.wires = previous.wires;
+    if (recordHistory) this.history.pop();
+    return false;
   }
 
   rotateComponent(id, recordHistory = true) {
     const comp = this.components.find((c) => c.id === id);
     if (!comp) return false;
+    const previous = { rotation: comp.rotation || 0, wires: structuredClone(this.wires) };
     if (recordHistory) this.snapshot();
 
     const oldPins = getComponentPins(comp);
     comp.rotation = ((comp.rotation || 0) + 90) % 360;
     const newPins = getComponentPins(comp);
-    this._updateWiresForPinMove(comp, oldPins, newPins);
-    return true;
+    if (this._updateWiresForPinMove(comp, oldPins, newPins)) return true;
+    comp.rotation = previous.rotation;
+    this.wires = previous.wires;
+    if (recordHistory) this.history.pop();
+    return false;
   }
 
   /**
@@ -409,14 +423,31 @@ export class Circuit {
     const a = { x: snapToGrid(x1), y: snapToGrid(y1) };
     const b = { x: snapToGrid(x2), y: snapToGrid(y2) };
     if ((a.x === b.x && a.y === b.y) || !this.isConnectionPoint(a.x, a.y) || !this.isConnectionPoint(b.x, b.y)) return false;
-    const route = a.x === b.x || a.y === b.y
-      ? [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }]
-      : [{ x1: a.x, y1: a.y, x2: b.x, y2: a.y }, { x1: b.x, y1: a.y, x2: b.x, y2: b.y }];
-    if (route.every((s) => this._isSegmentInsideExistingWire(s.x1, s.y1, s.x2, s.y2))) return false;
+    const netlist = this.extractNetlist();
+    const nodeAt = (point) => {
+      const nodes = new Set();
+      for (const comp of this.components) {
+        const pin = getComponentPins(comp).find((p) => p.x === point.x && p.y === point.y);
+        if (pin) nodes.add(netlist.componentNodes.get(comp.id)?.[pin.id]);
+      }
+      for (const wire of this.wires) {
+        if (this._pointOnSegment(point.x, point.y, wire.x1, wire.y1, wire.x2, wire.y2)) nodes.add(netlist.wireNodes.get(wire.id));
+      }
+      nodes.delete(undefined);
+      return nodes;
+    };
+    const aNodes = nodeAt(a), bNodes = nodeAt(b);
+    if ([...aNodes].some((node) => bNodes.has(node))) return false;
+    const points = this.routeWirePath(a, b);
+    if (!points || points.length < 2) return false;
     this.snapshot();
     const before = this.wires.length;
-    for (const seg of route) this.addWire(seg.x1, seg.y1, seg.x2, seg.y2, false);
+    for (let i = 0; i < points.length - 1; i++) this.addWire(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, false);
     return this.wires.length > before;
+  }
+
+  routeWirePath(start, end, options = {}) {
+    return routeOrthogonal(this, start, end, options);
   }
 
   removeWire(id, recordHistory = true) {

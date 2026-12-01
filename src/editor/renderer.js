@@ -143,11 +143,9 @@ export class SchematicRenderer {
     // Draw wire draft (orthogonal L-route preview)
     if (wireDraft) {
       ctx.beginPath();
-      ctx.moveTo(wireDraft.x1, wireDraft.y1);
-      if (wireDraft.x1 !== wireDraft.x2 && wireDraft.y1 !== wireDraft.y2) {
-        ctx.lineTo(wireDraft.x2, wireDraft.y1);
-      }
-      ctx.lineTo(wireDraft.x2, wireDraft.y2);
+      const route = wireDraft.points?.length ? wireDraft.points : [{ x: wireDraft.x1, y: wireDraft.y1 }, { x: wireDraft.x2, y: wireDraft.y2 }];
+      ctx.moveTo(route[0].x, route[0].y);
+      for (let i = 1; i < route.length; i++) ctx.lineTo(route[i].x, route[i].y);
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = wireDraft.valid ? '#10b981' : '#ef4444';

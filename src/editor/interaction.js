@@ -251,7 +251,8 @@ export class EditorInteraction {
       const target = this._connectionTarget(wx, wy);
       const endX = target?.x ?? gx;
       const endY = target?.y ?? gy;
-      this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: endX, y2: endY, valid: Boolean(target) };
+      const points = this.cb.getCircuit().routeWirePath({ x: this.wireStart.x, y: this.wireStart.y }, { x: endX, y: endY });
+      this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: endX, y2: endY, points, valid: Boolean(target && points) };
       this.hover = target;
       this.state = 'wiring';
       return;
