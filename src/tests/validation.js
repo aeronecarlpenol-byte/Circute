@@ -337,5 +337,65 @@ export function runAllValidationTests() {
     }
   }
 
+  // --- Phase 11: Smart Component Placement & Automatic Wire Insertion ---
+  {
+    // 1 & 5 & 10. Place resistor in middle of horizontal wire connected to voltage source & another resistor
+    const cH = new Circuit({ name: 'HorizInsert', components: [], wires: [] });
+    cH.addComponent('dc_voltage', -120, 0, 0, { voltage: 12 }, 'V1', false);
+    cH.addComponent('resistor', 120, 0, 90, { resistance: 4 }, 'R1', false);
+    cH.addComponent('ground', -120, 80, 0, {}, 'GND', false);
+    // Horizontal top wire from (-120, -40) to (120, -40) length 240px
+    const topWire = cH.addWire(-120, -40, 120, -40, false);
+    cH.addWire(120, 40, -120, 40, false);
+    cH.addWire(-120, 40, -120, 60, false);
+
+    const insH = cH.placeComponentSmart('resistor', 0, -40, 0, { resistance: 2 }, 'R2', true);
+    const solH = solveCircuit(cH);
+    assert(
+      'Phase 11 (Horiz): Resistor inserted into horizontal wire & old wire removed',
+      insH.ok && insH.insertedOnWire && !cH.wires.some((w) => w.id === topWire.id)
+    );
+    assert(
+      'Phase 11 (Horiz): 12V across 2Ω + 4Ω series solves I = 2 A',
+      solH.valid && approxEqual(Math.abs(solH.measurements.get(insH.component.id).I), 2),
+      `R2 I=${solH.measurements.get(insH.component.id)?.I}`
+    );
+
+    // 8. Undo & Redo automatic wire insertion
+    cH.undo();
+    assert('Phase 11 (Undo): Restores original continuous wire', cH.wires.some((w) => w.id === topWire.id) && cH.components.length === 3);
+    cH.redo();
+    assert('Phase 11 (Redo): Re-applies wire split & component', !cH.wires.some((w) => w.id === topWire.id) && cH.components.length === 4);
+
+    // 7. Move automatically connected component & verify circuit stays connected
+    cH.moveComponent(insH.component.id, 0, -60, true);
+    const solMove = solveCircuit(cH);
+    assert('Phase 11 (Move): Moving inserted component preserves 2 A circuit', solMove.valid && approxEqual(Math.abs(solMove.measurements.get(insH.component.id).I), 2));
+
+    // 2 & 3. Place resistor (even unrotated) on vertical wire -> auto-aligns vertically & splits
+    const cV = new Circuit({ name: 'VertInsert', components: [], wires: [] });
+    cV.addComponent('dc_voltage', -80, 0, 0, { voltage: 10 }, 'V1', false);
+    cV.addComponent('ground', -80, 120, 0, {}, 'GND', false);
+    cV.addWire(-80, -40, 80, -40, false);
+    const vertWire = cV.addWire(80, -40, 80, 80, false); // 120px vertical wire
+    cV.addWire(80, 80, -80, 80, false);
+    cV.addWire(-80, 40, -80, 80, false);
+    cV.addWire(-80, 80, -80, 100, false);
+
+    const insV = cV.placeComponentSmart('resistor', 80, 20, 0, { resistance: 5 }, 'R1', true);
+    const solV = solveCircuit(cV);
+    assert(
+      'Phase 11 (Vert): Auto-aligns rotation=90/270 & splits vertical wire (10V/5Ω = 2 A)',
+      insV.ok && insV.insertedOnWire && !cV.wires.some((w) => w.id === vertWire.id) &&
+      solV.valid && approxEqual(Math.abs(solV.measurements.get(insV.component.id).I), 2)
+    );
+
+    // 9. Invalid placement (wire too short < 80px) does not modify circuit
+    const cShort = new Circuit({ name: 'ShortWire', components: [], wires: [] });
+    cShort.addWire(0, 0, 40, 0, false);
+    const inv = cShort.placeComponentSmart('resistor', 20, 0, 0, { resistance: 10 }, 'R1', true);
+    assert('Phase 11 (Invalid): Short wire (<80px) rejected without mutating circuit', !inv.ok && cShort.components.length === 0 && cShort.wires.length === 1);
+  }
+
   return results;
 }

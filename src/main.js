@@ -319,9 +319,16 @@ class CircuteApp {
   }
 
   placeComponent(type, x, y, rot) {
-    const comp = this.circuit.addComponent(type, x, y, rot, null, null, true);
-    this.interaction.selection = { kind: 'component', id: comp.id };
+    const res = this.circuit.placeComponentSmart(type, x, y, rot, null, null, true);
+    if (!res.ok) {
+      this._flashHint(`<span style="color:var(--color-warning)">Cannot place here: ${res.reason}</span>`);
+      return;
+    }
+    this.interaction.selection = { kind: 'component', id: res.component.id };
     this.isDirty = true;
+    if (res.insertedOnWire) {
+      this._flashHint(`Inserted <strong>${res.component.label}</strong> into wire.`);
+    }
     if (this.autoSolve) this.solveNow();
     this.syncUI();
   }

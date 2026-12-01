@@ -176,20 +176,54 @@ export class SchematicRenderer {
       this._drawNodeBadges(ctx, netlist, solution.nodeVoltages, selection);
     }
 
-    // Draw placement ghost
+    // Draw smart placement ghost & wire insertion preview
     if (placingType && cursorWorld) {
+      const candidate = circuit.findWireInsertionCandidate(placingType, cursorWorld.x, cursorWorld.y, placingRotation || 0);
       ctx.save();
-      ctx.globalAlpha = 0.55;
+
+      if (candidate.status === 'insert') {
+        // Highlight target wire & preview split segments
+        ctx.beginPath();
+        ctx.moveTo(candidate.wire.x1, candidate.wire.y1);
+        ctx.lineTo(candidate.wire.x2, candidate.wire.y2);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+        ctx.stroke();
+
+        ctx.beginPath();
+        for (const seg of candidate.splitSegments) {
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+        }
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#10b981';
+        ctx.stroke();
+
+        // Connection point rings at aligned terminals
+        for (const pt of candidate.pins) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#10b981';
+          ctx.fill();
+        }
+      } else if (candidate.status === 'invalid') {
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillStyle = '#ef4444';
+        ctx.textAlign = 'center';
+        ctx.fillText(candidate.reason, candidate.x, candidate.y - 32);
+      }
+
+      ctx.globalAlpha = candidate.status === 'invalid' ? 0.35 : 0.65;
       const ghost = {
         id: 'ghost',
         type: placingType,
         label: COMPONENT_DEFS[placingType]?.prefix || '',
-        x: cursorWorld.x,
-        y: cursorWorld.y,
-        rotation: placingRotation || 0,
+        x: candidate.x,
+        y: candidate.y,
+        rotation: candidate.rotation ?? (placingRotation || 0),
         props: COMPONENT_DEFS[placingType]?.defaultProps || {}
       };
-      this._drawComponent(ctx, ghost, { isSelected: false, isHovered: true, meas: null, overlays: {} });
+      this._drawComponent(ctx, ghost, { isSelected: candidate.status !== 'invalid', isHovered: true, meas: null, overlays: {} });
       ctx.restore();
     }
 

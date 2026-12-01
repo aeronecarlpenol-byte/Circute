@@ -187,6 +187,135 @@ export class Circuit {
     return true;
   }
 
+  /**
+   * Inspect whether placing a component at (x, y, rotation) should insert into an existing wire,
+   * place freely, or be rejected as invalid. Does NOT mutate the circuit.
+   */
+  findWireInsertionCandidate(type, x, y, rotation = 0) {
+    const def = COMPONENT_DEFS[type];
+    if (!def) return { status: 'invalid', reason: 'Unknown component type.' };
+
+    const sx = snapToGrid(x);
+    const sy = snapToGrid(y);
+    const rot = ((rotation % 360) + 360) % 360;
+
+    // Prevent placing directly on top of an existing non-junction component
+    const overlapping = this.components.find(
+      (c) => c.type !== 'junction' && Math.hypot(sx - c.x, sy - c.y) < 30
+    );
+    if (overlapping) {
+      return { status: 'invalid', reason: `Overlaps existing ${overlapping.label}.`, x: sx, y: sy, rotation: rot };
+    }
+
+    // Only 2-terminal inline components support wire splitting insertion
+    if (def.pins.length !== 2) {
+      return { status: 'free', x: sx, y: sy, rotation: rot };
+    }
+
+    // Find nearest orthogonal wire within 16px
+    let bestWire = null;
+    let bestDist = 16;
+    for (const w of this.wires) {
+      const isHoriz = w.y1 === w.y2;
+      const isVert = w.x1 === w.x2;
+      if (!isHoriz && !isVert) continue;
+      const dist = isHoriz
+        ? (x >= Math.min(w.x1, w.x2) - 10 && x <= Math.max(w.x1, w.x2) + 10 ? Math.abs(y - w.y1) : Infinity)
+        : (y >= Math.min(w.y1, w.y2) - 10 && y <= Math.max(w.y1, w.y2) + 10 ? Math.abs(x - w.x1) : Infinity);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        bestWire = w;
+      }
+    }
+
+    if (!bestWire) {
+      return { status: 'free', x: sx, y: sy, rotation: rot };
+    }
+
+    const isHoriz = bestWire.y1 === bestWire.y2;
+    const wMin = isHoriz ? Math.min(bestWire.x1, bestWire.x2) : Math.min(bestWire.y1, bestWire.y2);
+    const wMax = isHoriz ? Math.max(bestWire.x1, bestWire.x2) : Math.max(bestWire.y1, bestWire.y2);
+    const wireLen = wMax - wMin;
+
+    if (wireLen < 80) {
+      return {
+        status: 'invalid',
+        reason: 'Wire segment is too short for inline insertion (needs ≥ 4 grid units).',
+        wire: bestWire,
+        x: sx,
+        y: sy,
+        rotation: rot
+      };
+    }
+
+    // Determine aligned rotation so pins lie along the wire axis
+    let alignedRot = rot;
+    const testPins = getComponentPins({ type, x: 0, y: 0, rotation: alignedRot });
+    const pinsHoriz = testPins[0].y === testPins[1].y;
+    if (isHoriz && !pinsHoriz) {
+      alignedRot = (alignedRot + 90) % 360;
+    } else if (!isHoriz && pinsHoriz) {
+      alignedRot = (alignedRot + 90) % 360;
+    }
+
+    // Clamp center along the wire so both pins (at ±40) stay within [wMin, wMax]
+    const clampedAxis = Math.max(wMin + 40, Math.min(wMax - 40, isHoriz ? sx : sy));
+    const cx = isHoriz ? snapToGrid(clampedAxis) : bestWire.x1;
+    const cy = isHoriz ? bestWire.y1 : snapToGrid(clampedAxis);
+
+    const finalPins = getComponentPins({ type, x: cx, y: cy, rotation: alignedRot });
+    // Order pins along the wire from wMin -> wMax
+    const pMin = isHoriz
+      ? (finalPins[0].x <= finalPins[1].x ? finalPins[0] : finalPins[1])
+      : (finalPins[0].y <= finalPins[1].y ? finalPins[0] : finalPins[1]);
+    const pMax = pMin === finalPins[0] ? finalPins[1] : finalPins[0];
+
+    const startPt = isHoriz ? { x: wMin, y: cy } : { x: cx, y: wMin };
+    const endPt = isHoriz ? { x: wMax, y: cy } : { x: cx, y: wMax };
+
+    const splitSegments = [];
+    if ((isHoriz ? pMin.x - startPt.x : pMin.y - startPt.y) > 0) {
+      splitSegments.push({ x1: startPt.x, y1: startPt.y, x2: pMin.x, y2: pMin.y });
+    }
+    if ((isHoriz ? endPt.x - pMax.x : endPt.y - pMax.y) > 0) {
+      splitSegments.push({ x1: pMax.x, y1: pMax.y, x2: endPt.x, y2: endPt.y });
+    }
+
+    return {
+      status: 'insert',
+      wire: bestWire,
+      x: cx,
+      y: cy,
+      rotation: alignedRot,
+      pins: [pMin, pMax],
+      splitSegments
+    };
+  }
+
+  /**
+   * Place a component using smart wire detection & splitting.
+   */
+  placeComponentSmart(type, x, y, rotation = 0, props = null, label = null, recordHistory = true) {
+    const candidate = this.findWireInsertionCandidate(type, x, y, rotation);
+    if (candidate.status === 'invalid') {
+      return { ok: false, reason: candidate.reason };
+    }
+
+    if (recordHistory) this.snapshot();
+
+    if (candidate.status === 'insert') {
+      this.wires = this.wires.filter((w) => w.id !== candidate.wire.id);
+      for (const seg of candidate.splitSegments) {
+        this.addWire(seg.x1, seg.y1, seg.x2, seg.y2, false);
+      }
+      const comp = this.addComponent(type, candidate.x, candidate.y, candidate.rotation, props, label, false);
+      return { ok: true, component: comp, insertedOnWire: true };
+    }
+
+    const comp = this.addComponent(type, candidate.x, candidate.y, candidate.rotation, props, label, false);
+    return { ok: true, component: comp, insertedOnWire: false };
+  }
+
   addWire(x1, y1, x2, y2, recordHistory = true) {
     const sx1 = snapToGrid(x1);
     const sy1 = snapToGrid(y1);
