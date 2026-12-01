@@ -236,5 +236,61 @@ export function runAllValidationTests() {
     );
   }
 
+  // --- Phase 2 Builder: Move, Rotate, Duplicate, Undo/Redo, Save/Reload ---
+  {
+    const c = new Circuit({ name: 'BuilderTest', components: [], wires: [] });
+    const v1 = c.addComponent('dc_voltage', -80, 0, 0, { voltage: 12 });
+    const r1 = c.addComponent('resistor', 80, 0, 90, { resistance: 6 });
+    const r2 = c.addComponent('resistor', 160, 0, 90, { resistance: 6 });
+    const g1 = c.addComponent('ground', -80, 80, 0);
+    c.addWire(-80, -40, 80, -40);
+    c.addWire(80, -40, 160, -40);
+    c.addWire(80, 40, -80, 40);
+    c.addWire(160, 40, 80, 40);
+    c.addWire(-80, 40, -80, 60);
+
+    // Move connected resistor R2 and verify circuit still solves with R2 connected
+    c.moveComponent(r2.id, 200, 20, true);
+    const solMove = solveCircuit(c);
+    assert(
+      'Builder: Move connected resistor preserves connectivity',
+      solMove.valid && approxEqual(Math.abs(solMove.measurements.get(r2.id).I), 2),
+      `R2 I=${solMove.measurements.get(r2.id)?.I}`
+    );
+
+    // Rotate connected resistor R2 and verify connection preserved
+    c.rotateComponent(r2.id, true);
+    const solRot = solveCircuit(c);
+    assert(
+      'Builder: Rotate connected resistor preserves connectivity',
+      solRot.valid && approxEqual(Math.abs(solRot.measurements.get(r2.id).I), 2),
+      `R2 I=${solRot.measurements.get(r2.id)?.I}`
+    );
+
+    // Duplicate component
+    const r3 = c.duplicateComponent(r1.id, true);
+    assert('Builder: Duplicate component creates distinct ID & label', r3 && r3.id !== r1.id && r3.label !== r1.label);
+
+    // Undo / Redo
+    const countBeforeUndo = c.components.length;
+    c.undo();
+    assert('Builder: Undo reverts duplicate', c.components.length === countBeforeUndo - 1);
+    c.redo();
+    assert('Builder: Redo restores duplicate', c.components.length === countBeforeUndo);
+
+    // Delete connected component
+    c.removeComponent(r3.id, true);
+    assert('Builder: Delete component removes it', !c.components.some((x) => x.id === r3.id));
+
+    // Save / Reload JSON round-trip
+    const json = JSON.parse(JSON.stringify(c.toJSON()));
+    const reloaded = new Circuit(json);
+    const solReload = solveCircuit(reloaded);
+    assert(
+      'Builder: Save & reload JSON preserves circuit & solution',
+      solReload.valid && reloaded.components.length === c.components.length && reloaded.wires.length === c.wires.length
+    );
+  }
+
   return results;
 }

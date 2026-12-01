@@ -210,6 +210,7 @@ function renderComponentInspector(container, comp, solution, netlist, callbacks)
   html += `
       <div style="display:flex;gap:6px;margin-top:10px;">
         <button id="insp-rotate" class="btn btn-sm" style="flex:1">Rotate 90°</button>
+        <button id="insp-duplicate" class="btn btn-sm" style="flex:1">Duplicate</button>
         <button id="insp-delete" class="btn btn-sm" style="flex:1;color:var(--color-error)">Delete</button>
       </div>
     </div>
@@ -269,6 +270,7 @@ function renderComponentInspector(container, comp, solution, netlist, callbacks)
   }
 
   container.querySelector('#insp-rotate')?.addEventListener('click', () => callbacks.onRotateSelected());
+  container.querySelector('#insp-duplicate')?.addEventListener('click', () => callbacks.onDuplicateSelected());
   container.querySelector('#insp-delete')?.addEventListener('click', () => callbacks.onDeleteSelected());
   container.querySelectorAll('[data-select-node]').forEach((btn) => {
     btn.addEventListener('click', () => callbacks.onSelect({ kind: 'node', id: Number(btn.dataset.selectNode) }));

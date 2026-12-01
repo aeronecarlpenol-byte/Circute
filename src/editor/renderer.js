@@ -124,16 +124,24 @@ export class SchematicRenderer {
       ctx.fill();
     }
 
-    // Draw wire draft
+    // Draw wire draft (orthogonal L-route preview)
     if (wireDraft) {
       ctx.beginPath();
       ctx.moveTo(wireDraft.x1, wireDraft.y1);
+      if (wireDraft.x1 !== wireDraft.x2 && wireDraft.y1 !== wireDraft.y2) {
+        ctx.lineTo(wireDraft.x2, wireDraft.y1);
+      }
       ctx.lineTo(wireDraft.x2, wireDraft.y2);
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = '#3b82f6';
       ctx.stroke();
       ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(wireDraft.x2, wireDraft.y2, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fill();
     }
 
     // Draw components

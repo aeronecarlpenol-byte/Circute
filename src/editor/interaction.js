@@ -116,10 +116,12 @@ export class EditorInteraction {
       if (!this.wireStart) {
         this.wireStart = { x: startX, y: startY };
         this.wireDraft = { x1: startX, y1: startY, x2: startX, y2: startY };
+        this.wireDragging = true;
       } else {
         this._commitWire(this.wireStart.x, this.wireStart.y, startX, startY);
         this.wireStart = null;
         this.wireDraft = null;
+        this.wireDragging = false;
       }
       this.cb.onStateChange();
       return;
@@ -164,17 +166,17 @@ export class EditorInteraction {
     }
 
     if (this.draggingComp) {
-      const comp = this.cb.getCircuit().components.find((c) => c.id === this.draggingComp.id);
+      const circuit = this.cb.getCircuit();
+      const comp = circuit.components.find((c) => c.id === this.draggingComp.id);
       if (comp) {
         const nx = snapToGrid(wx + this.draggingComp.offsetX);
         const ny = snapToGrid(wy + this.draggingComp.offsetY);
         if (nx !== comp.x || ny !== comp.y) {
           if (!this.draggingComp.moved) {
-            this.cb.getCircuit().snapshot();
+            circuit.snapshot();
             this.draggingComp.moved = true;
           }
-          comp.x = nx;
-          comp.y = ny;
+          circuit.moveComponent(comp.id, nx, ny, false);
           this.cb.onCircuitMutated(false);
         }
       }
@@ -182,15 +184,44 @@ export class EditorInteraction {
     }
 
     if (this.wireStart) {
-      this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: gx, y2: gy };
+      const pinSnap = this._findNearestPin(wx, wy, 14);
+      const endX = pinSnap ? pinSnap.x : gx;
+      const endY = pinSnap ? pinSnap.y : gy;
+      this.wireDraft = { x1: this.wireStart.x, y1: this.wireStart.y, x2: endX, y2: endY };
+      this.hover = pinSnap || null;
       return;
     }
 
     this.hover = this._hitTest(wx, wy);
   }
 
+  _findNearestPin(wx, wy, radius = 14) {
+    const circuit = this.cb.getCircuit();
+    let best = null;
+    let bestDist = radius;
+    for (const c of circuit.components) {
+      if (c.type === 'junction') continue;
+      for (const p of getComponentPins(c)) {
+        const d = Math.hypot(wx - p.x, wy - p.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = { kind: 'pin', compId: c.id, pinId: p.id, x: p.x, y: p.y };
+        }
+      }
+    }
+    return best;
+  }
+
   _onPointerUp() {
     this.panning = null;
+    if (this.wireDragging && this.wireStart && this.wireDraft) {
+      if (this.wireDraft.x2 !== this.wireStart.x || this.wireDraft.y2 !== this.wireStart.y) {
+        this._commitWire(this.wireStart.x, this.wireStart.y, this.wireDraft.x2, this.wireDraft.y2);
+        this.wireStart = null;
+        this.wireDraft = null;
+      }
+      this.wireDragging = false;
+    }
     if (this.draggingComp) {
       if (this.draggingComp.moved) {
         this.cb.onCircuitMutated(true);

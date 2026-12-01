@@ -113,6 +113,80 @@ export class Circuit {
     return true;
   }
 
+  duplicateComponent(id, recordHistory = true) {
+    const src = this.components.find((c) => c.id === id);
+    if (!src) return null;
+    if (recordHistory) this.snapshot();
+    return this.addComponent(
+      src.type,
+      src.x + 40,
+      src.y + 40,
+      src.rotation || 0,
+      structuredClone(src.props),
+      null,
+      false
+    );
+  }
+
+  _updateWiresForPinMove(comp, oldPins, newPins) {
+    for (let i = 0; i < oldPins.length; i++) {
+      const op = oldPins[i];
+      const np = newPins[i];
+      if (!np || (op.x === np.x && op.y === np.y)) continue;
+
+      const otherPinAtOld = this.components.some((other) => {
+        if (other.id === comp.id) return false;
+        return getComponentPins(other).some((p) => p.x === op.x && p.y === op.y);
+      });
+
+      if (otherPinAtOld) {
+        // Shared node: bridge from old point to new point
+        this.addWire(op.x, op.y, np.x, np.y, false);
+      } else {
+        for (const w of this.wires) {
+          if (w.x1 === op.x && w.y1 === op.y) {
+            w.x1 = np.x;
+            w.y1 = np.y;
+          }
+          if (w.x2 === op.x && w.y2 === op.y) {
+            w.x2 = np.x;
+            w.y2 = np.y;
+          }
+        }
+      }
+    }
+    // Remove any zero-length wires created by moving
+    this.wires = this.wires.filter((w) => !(w.x1 === w.x2 && w.y1 === w.y2));
+  }
+
+  moveComponent(id, newX, newY, recordHistory = true) {
+    const comp = this.components.find((c) => c.id === id);
+    if (!comp) return false;
+    const sx = snapToGrid(newX);
+    const sy = snapToGrid(newY);
+    if (sx === comp.x && sy === comp.y) return false;
+    if (recordHistory) this.snapshot();
+
+    const oldPins = getComponentPins(comp);
+    comp.x = sx;
+    comp.y = sy;
+    const newPins = getComponentPins(comp);
+    this._updateWiresForPinMove(comp, oldPins, newPins);
+    return true;
+  }
+
+  rotateComponent(id, recordHistory = true) {
+    const comp = this.components.find((c) => c.id === id);
+    if (!comp) return false;
+    if (recordHistory) this.snapshot();
+
+    const oldPins = getComponentPins(comp);
+    comp.rotation = ((comp.rotation || 0) + 90) % 360;
+    const newPins = getComponentPins(comp);
+    this._updateWiresForPinMove(comp, oldPins, newPins);
+    return true;
+  }
+
   addWire(x1, y1, x2, y2, recordHistory = true) {
     const sx1 = snapToGrid(x1);
     const sy1 = snapToGrid(y1);

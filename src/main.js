@@ -97,6 +97,7 @@ class CircuteApp {
     });
 
     document.getElementById('btn-rotate').addEventListener('click', () => this.rotateSelected());
+    document.getElementById('btn-duplicate').addEventListener('click', () => this.duplicateSelected());
     document.getElementById('btn-delete').addEventListener('click', () => this.deleteSelected());
     document.getElementById('btn-clear').addEventListener('click', () => {
       this.circuit.clear(true);
@@ -194,6 +195,9 @@ class CircuteApp {
         e.preventDefault();
         saveProject(this.circuit);
         this._flashHint(`Saved "${this.circuit.name}" locally.`);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        this.duplicateSelected();
       } else if (e.key.toLowerCase() === 'v') {
         this.setTool('select');
       } else if (e.key.toLowerCase() === 'w') {
@@ -242,12 +246,21 @@ class CircuteApp {
   rotateSelected() {
     const sel = this.interaction.selection;
     if (!sel || sel.kind !== 'component') return;
-    const comp = this.circuit.components.find((c) => c.id === sel.id);
-    if (!comp) return;
-    this.circuit.snapshot();
-    comp.rotation = ((comp.rotation || 0) + 90) % 360;
-    if (this.autoSolve) this.solveNow();
-    this.syncUI();
+    if (this.circuit.rotateComponent(sel.id, true)) {
+      if (this.autoSolve) this.solveNow();
+      this.syncUI();
+    }
+  }
+
+  duplicateSelected() {
+    const sel = this.interaction.selection;
+    if (!sel || sel.kind !== 'component') return;
+    const copy = this.circuit.duplicateComponent(sel.id, true);
+    if (copy) {
+      this.interaction.selection = { kind: 'component', id: copy.id };
+      if (this.autoSolve) this.solveNow();
+      this.syncUI();
+    }
   }
 
   deleteSelected() {
@@ -351,6 +364,7 @@ class CircuteApp {
 
     const sel = this.interaction.selection;
     document.getElementById('btn-rotate').disabled = !(sel && sel.kind === 'component');
+    document.getElementById('btn-duplicate').disabled = !(sel && sel.kind === 'component');
     document.getElementById('btn-delete').disabled = !(sel && (sel.kind === 'component' || sel.kind === 'wire'));
 
     // Status badge
@@ -422,6 +436,7 @@ class CircuteApp {
           this.syncUI();
         },
         onRotateSelected: () => this.rotateSelected(),
+        onDuplicateSelected: () => this.duplicateSelected(),
         onDeleteSelected: () => this.deleteSelected()
       }
     );
