@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Circute — Understand Every Connection.</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5" cy="12" r="2.5" stroke="#f1f5f9"/>
+            <circle cx="19" cy="12" r="2.5" stroke="#f1f5f9"/>
+            <path d="M7.5 12H10l1.5-4 2 8 1.5-4h1.5" stroke="#3b82f6"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Circute</span>
+          <span class="brand-tagline">Understand Every Connection.</span>
+        </div>
+        <div class="project-pill" title="Active circuit name">
+          <input id="project-name-input" class="project-name-input" type="text" value="Untitled Circuit" aria-label="Circuit name" />
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-new-circuit" class="btn btn-sm" title="New circuit">New</button>
+        <button id="btn-projects" class="btn btn-sm" title="Saved circuits & presets">Projects</button>
+        <button id="btn-save-circuit" class="btn btn-sm" title="Save to local storage (Ctrl+S)">Save</button>
+        <button id="btn-export-menu" class="btn btn-sm" title="Export JSON or PNG">Export</button>
+        <div class="toolbar-divider"></div>
+        <button id="btn-undo" class="btn btn-sm btn-icon" title="Undo (Ctrl+Z)" disabled>&#8630;</button>
+        <button id="btn-redo" class="btn btn-sm btn-icon" title="Redo (Ctrl+Y)" disabled>&#8631;</button>
+        <button id="btn-about" class="btn btn-sm" title="About Circute">About</button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="app-body">
+      <!-- Left Sidebar: Component Library & Tools -->
+      <aside id="sidebar-left" class="sidebar-left">
+        <div class="panel-header">
+          <span>Components</span>
+          <button id="btn-close-left" class="btn btn-sm btn-icon" style="display:none">&times;</button>
+        </div>
+        <div class="search-box">
+          <input id="component-search" class="search-input" type="search" placeholder="Search components..." aria-label="Search components" />
+        </div>
+        <div id="component-library" class="panel-scroll"></div>
+      </aside>
+
+      <!-- Center Column: Schematic Workspace + Bottom Panel -->
+      <main class="center-column">
+        <div class="workspace-container" id="workspace-container">
+          <canvas id="circuit-canvas"></canvas>
+
+          <!-- Top Floating Toolbar -->
+          <div class="workspace-overlay-top">
+            <div class="toolbar-pill">
+              <button id="tool-select" class="btn btn-sm active" data-tool="select" title="Select / Move (V)">Select</button>
+              <button id="tool-wire" class="btn btn-sm" data-tool="wire" title="Draw Wire (W)">Wire</button>
+              <button id="tool-pan" class="btn btn-sm" data-tool="pan" title="Pan Workspace (H)">Pan</button>
+              <div class="toolbar-divider"></div>
+              <button id="btn-rotate" class="btn btn-sm" title="Rotate Selected (R)" disabled>Rotate</button>
+              <button id="btn-delete" class="btn btn-sm" title="Delete Selected (Del)" disabled>Delete</button>
+              <button id="btn-clear" class="btn btn-sm" title="Clear Workspace">Clear</button>
+              <div class="toolbar-divider"></div>
+              <button id="btn-zoom-out" class="btn btn-sm btn-icon" title="Zoom Out">-</button>
+              <span id="zoom-label" style="font-family:var(--font-mono);font-size:11px;min-width:40px;text-align:center;">100%</span>
+              <button id="btn-zoom-in" class="btn btn-sm btn-icon" title="Zoom In">+</button>
+              <button id="btn-zoom-fit" class="btn btn-sm" title="Reset View">Fit</button>
+            </div>
+
+            <div class="toolbar-pill">
+              <button id="btn-sim-run" class="btn btn-sm btn-primary" title="Run / Recalculate Simulation">Run</button>
+              <button id="btn-sim-pause" class="btn btn-sm" title="Pause Live Animation / Auto-Solve">Pause</button>
+              <button id="btn-sim-step" class="btn btn-sm" title="Step Simulation">Step</button>
+              <button id="btn-sim-reset" class="btn btn-sm" title="Reset Simulation State">Reset</button>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 6px;color:var(--text-secondary);cursor:pointer;">
+                <input id="chk-auto-solve" type="checkbox" checked />
+                Auto
+              </label>
+            </div>
+
+            <div id="sim-status-badge" class="status-badge">
+              <span class="status-dot"></span>
+              <span id="sim-status-text">Ready</span>
+            </div>
+          </div>
+
+          <!-- Bottom Floating Hint & Overlay Controls -->
+          <div class="workspace-overlay-bottom">
+            <div id="workspace-hint" class="hint-pill">
+              Click a component in the library to place, or press <strong>W</strong> to draw wires.
+            </div>
+            <div class="toolbar-pill">
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 5px;cursor:pointer;" title="Voltage labels">
+                <input id="ov-voltage" type="checkbox" checked /> V
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 5px;cursor:pointer;" title="Current labels">
+                <input id="ov-current" type="checkbox" checked /> I
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 5px;cursor:pointer;" title="Resistance / Value labels">
+                <input id="ov-resistance" type="checkbox" checked /> R
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 5px;cursor:pointer;" title="Power labels">
+                <input id="ov-power" type="checkbox" /> P
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 5px;cursor:pointer;" title="Node voltage labels">
+                <input id="ov-nodes" type="checkbox" checked /> Nodes
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;padding:0 5px;cursor:pointer;" title="Current flow animation">
+                <input id="ov-flow" type="checkbox" checked /> Flow
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Panel: Diagnostics, Measurements Summary, Power, Analysis Center -->
+        <section id="bottom-panel" class="bottom-panel">
+          <div class="bottom-tabs">
+            <div class="tab-list">
+              <button class="tab-btn active" data-tab="results">Measurements</button>
+              <button class="tab-btn" data-tab="diagnostics">
+                Diagnostics <span id="diag-count-badge" class="tab-badge">0</span>
+              </button>
+              <button class="tab-btn" data-tab="power">Power Analysis</button>
+              <button class="tab-btn" data-tab="analysis">Analysis Center</button>
+              <button class="tab-btn" data-tab="thevenin">Thevenin &amp; Norton</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="sim-time-readout" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">DC Steady-State</span>
+              <button id="btn-toggle-bottom" class="btn btn-sm btn-icon" title="Collapse / Expand Bottom Panel">&#9662;</button>
+            </div>
+          </div>
+          <div id="bottom-content" class="bottom-content"></div>
+        </section>
+      </main>
+
+      <!-- Right Sidebar: Component / Node / Wire Inspector -->
+      <aside id="sidebar-right" class="sidebar-right">
+        <div class="panel-header">
+          <span id="inspector-header-title">Inspector</span>
+          <button id="btn-close-right" class="btn btn-sm btn-icon" style="display:none">&times;</button>
+        </div>
+        <div id="inspector-content" class="panel-scroll"></div>
+      </aside>
+    </div>
+
+    <!-- Mobile Navigation -->
+    <nav class="mobile-nav">
+      <button id="mob-btn-library" class="btn btn-sm">Library</button>
+      <button id="mob-btn-canvas" class="btn btn-sm active">Workspace</button>
+      <button id="mob-btn-inspector" class="btn btn-sm">Inspector</button>
+    </nav>
+  </div>
+
+  <!-- Modal Backdrop -->
+  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title" style="font-size:14px;font-weight:600;">Modal</h3>
+        <button id="modal-close" class="btn btn-sm btn-icon">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

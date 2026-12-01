@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Circute — Mathematical Validation Suite</title>
+  <style>
+    body { background: #090d14; color: #f1f5f9; font-family: system-ui, sans-serif; padding: 24px; max-width: 820px; margin: 0 auto; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    .sub { color: #94a3b8; font-size: 13px; margin-bottom: 18px; }
+    .summary { padding: 12px 16px; border-radius: 6px; font-weight: 600; margin-bottom: 16px; }
+    .summary.pass { background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #34d399; }
+    .summary.fail { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #f87171; }
+    .test-row { display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #1e293b; font-size: 13px; }
+    .badge { font-family: monospace; font-weight: 700; }
+    .badge.pass { color: #10b981; }
+    .badge.fail { color: #ef4444; }
+  </style>
+</head>
+<body>
+  <h1>Circute — Mathematical Validation Suite</h1>
+  <div class="sub">Understand Every Connection. · Engineered by Aerone Carl Peñol</div>
+  <div id="summary" class="summary">Running tests...</div>
+  <div id="results"></div>
+  <script type="module">
+    import { runAllValidationTests } from './src/tests/validation.js';
+    const results = runAllValidationTests();
+    const passed = results.filter((r) => r.pass).length;
+    const total = results.length;
+    const sumEl = document.getElementById('summary');
+    sumEl.textContent = `${passed} / ${total} tests passed`;
+    sumEl.className = `summary ${passed === total ? 'pass' : 'fail'}`;
+
+    const resEl = document.getElementById('results');
+    resEl.innerHTML = results.map((r) => `
+      <div class="test-row">
+        <div>
+          <strong>${r.name}</strong>
+          ${r.detail ? `<span style="color:#94a3b8;margin-left:8px;">(${r.detail})</span>` : ''}
+        </div>
+        <span class="badge ${r.pass ? 'pass' : 'fail'}">${r.pass ? 'PASS' : 'FAIL'}</span>
+      </div>
+    `).join('');
+  </script>
+</body>
+</html>
