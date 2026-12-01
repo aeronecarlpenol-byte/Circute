@@ -252,6 +252,7 @@ export class Circuit {
     const pointKey = (x, y) => `${x},${y}`;
     const pinAttachments = new Map(); // key -> [{ compId, pinId, label }]
     const wireEndpointCounts = new Map(); // key -> count
+    const wiresAtPoint = new Map(); // key -> [wireId]
 
     for (const c of this.components) {
       const pins = getComponentPins(c);
@@ -259,7 +260,16 @@ export class Circuit {
         const k = pointKey(p.x, p.y);
         find(k);
         if (!pinAttachments.has(k)) pinAttachments.set(k, []);
-        pinAttachments.get(k).push({ compId: c.id, compLabel: c.label, compType: c.type, pinId: p.id, pinLabel: p.label, x: p.x, y: p.y });
+        pinAttachments.get(k).push({
+          terminalId: `${c.id}:${p.id}`,
+          compId: c.id,
+          compLabel: c.label,
+          compType: c.type,
+          pinId: p.id,
+          pinLabel: p.label,
+          x: p.x,
+          y: p.y
+        });
       }
     }
 
@@ -269,6 +279,10 @@ export class Circuit {
       union(k1, k2);
       wireEndpointCounts.set(k1, (wireEndpointCounts.get(k1) || 0) + 1);
       wireEndpointCounts.set(k2, (wireEndpointCounts.get(k2) || 0) + 1);
+      if (!wiresAtPoint.has(k1)) wiresAtPoint.set(k1, []);
+      if (!wiresAtPoint.has(k2)) wiresAtPoint.set(k2, []);
+      wiresAtPoint.get(k1).push(w.id);
+      wiresAtPoint.get(k2).push(w.id);
     }
 
     // Tie all ground pins together to a virtual ground root
@@ -299,22 +313,44 @@ export class Circuit {
       return rootToNodeId.get(root);
     };
 
-    // Map component pins to nodeIds and detect unconnected terminals
+    // Map component pins to nodeIds, build structured terminal & component records, and detect unconnected terminals
     const componentNodes = new Map(); // compId -> { [pinId]: nodeId }
+    const terminals = new Map(); // terminalId -> TerminalRecord
+    const componentRecords = new Map(); // compId -> ComponentRecord
     const unconnectedPins = [];
 
     for (const c of this.components) {
       const pins = getComponentPins(c);
       const map = {};
+      const terminalIds = [];
+      const nodeIds = [];
+
       for (const p of pins) {
         const k = pointKey(p.x, p.y);
         const nid = getNodeId(k);
+        const terminalId = `${c.id}:${p.id}`;
+        const connectedWireIds = [...(wiresAtPoint.get(k) || [])];
         map[p.id] = nid;
+        terminalIds.push(terminalId);
+        nodeIds.push(nid);
+
+        terminals.set(terminalId, {
+          terminalId,
+          compId: c.id,
+          compLabel: c.label,
+          pinId: p.id,
+          pinLabel: p.label,
+          x: p.x,
+          y: p.y,
+          connectedWireIds,
+          nodeId: nid
+        });
 
         const wireCount = wireEndpointCounts.get(k) || 0;
         const attachedHere = pinAttachments.get(k) || [];
         if (c.type !== 'junction' && wireCount === 0 && attachedHere.length <= 1) {
           unconnectedPins.push({
+            terminalId,
             compId: c.id,
             compLabel: c.label,
             pinId: p.id,
@@ -324,13 +360,53 @@ export class Circuit {
           });
         }
       }
+
       componentNodes.set(c.id, map);
+      componentRecords.set(c.id, {
+        id: c.id,
+        type: c.type,
+        label: c.label,
+        terminalIds,
+        nodeIds,
+        params: { ...c.props },
+        position: { x: c.x, y: c.y },
+        rotation: c.rotation || 0
+      });
     }
 
-    // Map wires to nodeIds
+    // Map wires to nodeIds & build structured wire records
     const wireNodes = new Map();
+    const wireRecords = new Map();
+    const describeEndpoint = (x, y) => {
+      const k = pointKey(x, y);
+      const attached = pinAttachments.get(k) || [];
+      const term = attached.find((a) => a.compType !== 'junction');
+      if (term) return { kind: 'terminal', id: term.terminalId, compId: term.compId, x, y };
+      const junc = attached.find((a) => a.compType === 'junction');
+      if (junc) return { kind: 'junction', id: junc.compId, x, y };
+      if ((wireEndpointCounts.get(k) || 0) >= 2) return { kind: 'junction', id: k, x, y };
+      return { kind: 'dangling', id: k, x, y };
+    };
+
+    const brokenWires = [];
     for (const w of this.wires) {
-      wireNodes.set(w.id, getNodeId(pointKey(w.x1, w.y1)));
+      const nid = getNodeId(pointKey(w.x1, w.y1));
+      wireNodes.set(w.id, nid);
+      const startRef = describeEndpoint(w.x1, w.y1);
+      const endRef = describeEndpoint(w.x2, w.y2);
+      wireRecords.set(w.id, {
+        id: w.id,
+        x1: w.x1,
+        y1: w.y1,
+        x2: w.x2,
+        y2: w.y2,
+        startRef,
+        endRef,
+        nodeId: nid
+      });
+      if (startRef.kind === 'dangling' || endRef.kind === 'dangling') {
+        brokenWires.push({ wireId: w.id, startRef, endRef, nodeId: nid });
+      }
     }
 
     // Build node summary objects
@@ -368,13 +444,89 @@ export class Circuit {
       }
     }
 
+    // Detect invalid explicit junctions (junction components with < 2 connections)
+    const invalidJunctions = [];
+    for (const c of this.components) {
+      if (c.type !== 'junction') continue;
+      const k = pointKey(c.x, c.y);
+      const wCount = wireEndpointCounts.get(k) || 0;
+      const otherPins = (pinAttachments.get(k) || []).filter((a) => a.compId !== c.id).length;
+      if (wCount + otherPins < 2) {
+        invalidJunctions.push({ compId: c.id, label: c.label, x: c.x, y: c.y });
+      }
+    }
+
+    // Detect separate electrical networks (connected components where components bridge nodes)
+    const netParent = new Map();
+    const netFind = (nid) => {
+      if (!netParent.has(nid)) netParent.set(nid, nid);
+      let r = nid;
+      while (netParent.get(r) !== r) r = netParent.get(r);
+      let cur = nid;
+      while (cur !== r) {
+        const nxt = netParent.get(cur);
+        netParent.set(cur, r);
+        cur = nxt;
+      }
+      return r;
+    };
+    const netUnion = (a, b) => {
+      const ra = netFind(a);
+      const rb = netFind(b);
+      if (ra !== rb) netParent.set(rb, ra);
+    };
+
+    for (const nid of nodes.keys()) netFind(nid);
+    for (const c of this.components) {
+      if (c.type === 'junction') continue;
+      if (c.type === 'spst_switch' && !c.props.closed) continue;
+      const cn = componentNodes.get(c.id);
+      if (!cn) continue;
+      const vals = Object.values(cn);
+      for (let i = 1; i < vals.length; i++) {
+        netUnion(vals[0], vals[i]);
+      }
+    }
+
+    const networkGroups = new Map(); // rootNode -> { id, nodeIds: [], compIds: [] }
+    for (const nid of nodes.keys()) {
+      const r = netFind(nid);
+      if (!networkGroups.has(r)) networkGroups.set(r, { root: r, nodeIds: [], compIds: [] });
+      networkGroups.get(r).nodeIds.push(nid);
+    }
+    const isolatedComponents = [];
+    for (const c of this.components) {
+      if (c.type === 'ground' || c.type === 'junction') continue;
+      const cn = componentNodes.get(c.id);
+      const vals = cn ? Object.values(cn) : [];
+      if (vals.length > 0) {
+        const r = netFind(vals[0]);
+        networkGroups.get(r)?.compIds.push(c.id);
+      }
+      // Isolated if all its terminals are unconnected
+      const allUnconnected = vals.length > 0 && getComponentPins(c).every((p) =>
+        unconnectedPins.some((u) => u.compId === c.id && u.pinId === p.id)
+      );
+      if (allUnconnected) {
+        isolatedComponents.push({ compId: c.id, label: c.label });
+      }
+    }
+    const networks = Array.from(networkGroups.values()).filter((g) => g.compIds.length > 0 || g.nodeIds.includes(0));
+
     return {
       hasGround,
       nodeCount: nextNodeId, // includes node 0 if ground exists
       nodes,
+      terminals,
       componentNodes,
+      componentRecords,
       wireNodes,
+      wireRecords,
       unconnectedPins,
+      brokenWires,
+      invalidJunctions,
+      isolatedComponents,
+      networks,
       junctionPoints,
       pointKey
     };

@@ -115,6 +115,8 @@ function renderDiagnosticsTab(container, solution, callbacks) {
             ${d.fix ? `<div class="diag-fix">Fix: ${d.fix}</div>` : ''}
           </div>
           ${d.compId ? `<button class="btn btn-sm" data-focus-comp="${d.compId}">Select</button>` : ''}
+          ${!d.compId && d.wireId ? `<button class="btn btn-sm" data-focus-wire="${d.wireId}">Select Wire</button>` : ''}
+          ${!d.compId && !d.wireId && d.nodeId !== undefined ? `<button class="btn btn-sm" data-focus-node="${d.nodeId}">Select Node</button>` : ''}
         </div>
       `).join('')}
     </div>
@@ -122,6 +124,12 @@ function renderDiagnosticsTab(container, solution, callbacks) {
 
   container.querySelectorAll('[data-focus-comp]').forEach((btn) => {
     btn.addEventListener('click', () => callbacks.onSelect({ kind: 'component', id: btn.dataset.focusComp }));
+  });
+  container.querySelectorAll('[data-focus-wire]').forEach((btn) => {
+    btn.addEventListener('click', () => callbacks.onSelect({ kind: 'wire', id: btn.dataset.focusWire }));
+  });
+  container.querySelectorAll('[data-focus-node]').forEach((btn) => {
+    btn.addEventListener('click', () => callbacks.onSelect({ kind: 'node', id: Number(btn.dataset.focusNode) }));
   });
 }
 

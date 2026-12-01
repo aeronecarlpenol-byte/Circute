@@ -82,7 +82,7 @@ export function runPreSolveDiagnostics(circuit, netlist) {
     }
   }
 
-  // 3. Unconnected terminals
+  // 3. Unconnected terminals, broken wires, isolated components, invalid junctions, disconnected networks
   for (const pin of netlist.unconnectedPins) {
     diagnostics.push({
       severity: 'warning',
@@ -91,6 +91,49 @@ export function runPreSolveDiagnostics(circuit, netlist) {
       message: `Pin ${pin.pinLabel} of ${pin.compLabel} is not connected to any wire or component.`,
       fix: `Connect ${pin.compLabel} terminal ${pin.pinLabel} using the Wire tool (W).`,
       compId: pin.compId
+    });
+  }
+
+  for (const bw of netlist.brokenWires || []) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'BROKEN_WIRE',
+      title: 'Broken / dangling wire',
+      message: `Wire has an open endpoint not attached to any component terminal or junction.`,
+      fix: `Extend the wire to a terminal/junction or delete the dangling wire.`,
+      wireId: bw.wireId
+    });
+  }
+
+  for (const ic of netlist.isolatedComponents || []) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'ISOLATED_COMPONENT',
+      title: `Isolated component: ${ic.label}`,
+      message: `${ic.label} has no connected terminals and is isolated from the circuit.`,
+      fix: `Wire ${ic.label} into your circuit or remove it.`,
+      compId: ic.compId
+    });
+  }
+
+  for (const ij of netlist.invalidJunctions || []) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'INVALID_JUNCTION',
+      title: `Invalid junction: ${ij.label}`,
+      message: `Junction ${ij.label} has fewer than 2 connected wires or pins.`,
+      fix: `Connect at least two wires/pins at ${ij.label} or delete it.`,
+      compId: ij.compId
+    });
+  }
+
+  if ((netlist.networks || []).length > 1) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'DISCONNECTED_NETWORKS',
+      title: `Multiple disconnected networks (${netlist.networks.length})`,
+      message: `The schematic contains ${netlist.networks.length} separate electrical networks that do not share a connection.`,
+      fix: `Connect the separate subcircuits or remove unused components.`
     });
   }
 

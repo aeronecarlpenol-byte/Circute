@@ -135,5 +135,106 @@ export function runAllValidationTests() {
     );
   }
 
+  // --- Phase 2: Connectivity & Automatic Node Detection Tests (1-8) ---
+  {
+    // P2 TEST 1: Single resistor connected to a voltage source (2 nodes: GND + N1)
+    const c1 = new Circuit(structuredClone(PRESET_CIRCUITS[0]));
+    const n1 = c1.extractNetlist();
+    assert('Phase 2 Test 1: Single resistor has 2 nodes (GND + N1)', n1.nodes.size === 2 && n1.hasGround, `Nodes: ${n1.nodes.size}`);
+    assert('Phase 2 Test 1: Terminal records populated', n1.terminals.has('r1:p1') && n1.terminals.get('r1:p1').connectedWireIds.length > 0);
+
+    // P2 TEST 2: Two resistors in series (3 nodes: GND, N1, N2)
+    const c2 = new Circuit(structuredClone(PRESET_CIRCUITS[1]));
+    const n2 = c2.extractNetlist();
+    assert('Phase 2 Test 2: Series circuit has 3 nodes', n2.nodes.size === 3, `Nodes: ${n2.nodes.size}`);
+
+    // P2 TEST 3: Two resistors in parallel (2 nodes: GND + N1)
+    const c3 = new Circuit(structuredClone(PRESET_CIRCUITS[2]));
+    const n3 = c3.extractNetlist();
+    assert('Phase 2 Test 3: Parallel circuit has 2 nodes', n3.nodes.size === 2, `Nodes: ${n3.nodes.size}`);
+
+    // P2 TEST 4: Mixed series-parallel circuit (3 nodes: GND, N1, N2)
+    const c4 = new Circuit(structuredClone(PRESET_CIRCUITS[3]));
+    const n4 = c4.extractNetlist();
+    assert('Phase 2 Test 4: Mixed circuit has 3 nodes', n4.nodes.size === 3, `Nodes: ${n4.nodes.size}`);
+
+    // P2 TEST 5: Two separate electrical networks
+    const c5 = new Circuit({
+      name: 'TwoNetworks',
+      components: [
+        { id: 'v1', type: 'dc_voltage', label: 'V1', x: -100, y: 0, rotation: 0, props: { voltage: 5 } },
+        { id: 'r1', type: 'resistor', label: 'R1', x: -20, y: 0, rotation: 90, props: { resistance: 100 } },
+        { id: 'g1', type: 'ground', label: 'GND1', x: -100, y: 80, rotation: 0, props: {} },
+        { id: 'v2', type: 'dc_voltage', label: 'V2', x: 100, y: 0, rotation: 0, props: { voltage: 9 } },
+        { id: 'r2', type: 'resistor', label: 'R2', x: 180, y: 0, rotation: 90, props: { resistance: 200 } }
+      ],
+      wires: [
+        { id: 'w1', x1: -100, y1: -40, x2: -20, y2: -40 },
+        { id: 'w2', x1: -20, y1: 40, x2: -100, y2: 40 },
+        { id: 'w3', x1: -100, y1: 40, x2: -100, y2: 60 },
+        { id: 'w4', x1: 100, y1: -40, x2: 180, y2: -40 },
+        { id: 'w5', x1: 180, y1: 40, x2: 100, y2: 40 }
+      ]
+    });
+    const sol5 = solveCircuit(c5);
+    assert(
+      'Phase 2 Test 5: Two separate networks detected',
+      sol5.netlist.networks.length === 2 && sol5.diagnostics.some((d) => d.code === 'DISCONNECTED_NETWORKS'),
+      `Networks: ${sol5.netlist.networks.length}`
+    );
+
+    // P2 TEST 6: Circuit with a floating node
+    assert(
+      'Phase 2 Test 6: Floating node detected',
+      sol5.diagnostics.some((d) => d.code === 'FLOATING_NODE')
+    );
+
+    // P2 TEST 7: Circuit with an unconnected terminal
+    const c7 = new Circuit({
+      name: 'UnconnectedTerminal',
+      components: [
+        { id: 'v1', type: 'dc_voltage', label: 'V1', x: 0, y: 0, rotation: 0, props: { voltage: 5 } },
+        { id: 'r1', type: 'resistor', label: 'R1', x: 80, y: 0, rotation: 90, props: { resistance: 100 } },
+        { id: 'g1', type: 'ground', label: 'GND', x: 0, y: 80, rotation: 0, props: {} }
+      ],
+      wires: [
+        { id: 'w1', x1: 0, y1: -40, x2: 80, y2: -40 },
+        { id: 'w2', x1: 0, y1: 40, x2: 0, y2: 60 }
+      ]
+    });
+    const sol7 = solveCircuit(c7);
+    assert(
+      'Phase 2 Test 7: Unconnected terminal detected',
+      sol7.netlist.unconnectedPins.some((p) => p.compId === 'r1' && p.pinId === 'p2') &&
+      sol7.diagnostics.some((d) => d.code === 'UNCONNECTED_TERMINAL')
+    );
+
+    // P2 TEST 8: Circuit with multiple ground symbols share node 0
+    const c8 = new Circuit({
+      name: 'MultiGround',
+      components: [
+        { id: 'v1', type: 'dc_voltage', label: 'V1', x: -80, y: 0, rotation: 0, props: { voltage: 10 } },
+        { id: 'r1', type: 'resistor', label: 'R1', x: 80, y: 0, rotation: 90, props: { resistance: 5 } },
+        { id: 'g1', type: 'ground', label: 'GND1', x: -80, y: 80, rotation: 0, props: {} },
+        { id: 'g2', type: 'ground', label: 'GND2', x: 80, y: 80, rotation: 0, props: {} }
+      ],
+      wires: [
+        { id: 'w1', x1: -80, y1: -40, x2: 80, y2: -40 },
+        { id: 'w2', x1: -80, y1: 40, x2: -80, y2: 60 },
+        { id: 'w3', x1: 80, y1: 40, x2: 80, y2: 60 }
+      ]
+    });
+    const sol8 = solveCircuit(c8);
+    const n8 = sol8.netlist;
+    assert(
+      'Phase 2 Test 8: Multiple ground symbols share node 0 & solve V1/R1 = 2 A',
+      n8.componentNodes.get('v1').neg === 0 &&
+      n8.componentNodes.get('r1').p2 === 0 &&
+      sol8.valid &&
+      approxEqual(Math.abs(sol8.measurements.get('r1').I), 2),
+      `R1 I=${sol8.measurements.get('r1')?.I}`
+    );
+  }
+
   return results;
 }
