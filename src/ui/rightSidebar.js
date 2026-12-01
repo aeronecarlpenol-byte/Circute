@@ -42,6 +42,18 @@ export function renderRightSidebar(container, titleEl, state, callbacks) {
 }
 
 function renderOverview(container, circuit, solution, netlist, callbacks) {
+  if (circuit.components.length === 0 && circuit.wires.length === 0) {
+    container.innerHTML = `
+      <div class="inspector-section">
+        <div class="inspector-title">Empty Workspace</div>
+        <p style="font-size:12px;color:var(--text-secondary);">
+          Add components from the library on the left, then wire their terminals together.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
   const resistors = circuit.components.filter((c) => c.type === 'resistor');
   const nodes = Array.from(netlist.nodes.values());
 

@@ -2,7 +2,7 @@ import { Circuit } from '../core/circuit.js';
 import { solveCircuit } from '../solver/mna.js';
 import { PRESET_CIRCUITS } from '../storage/presets.js';
 import { analyzePower } from '../analysis/power.js';
-import { analyzeNodeKCL } from '../analysis/fundamental.js';
+import { analyzeNodeKCL, findFundamentalLoops } from '../analysis/fundamental.js';
 import { analyzeTheveninNorton } from '../analysis/theveninNorton.js';
 
 function approxEqual(a, b, tol = 1e-6) {
@@ -290,6 +290,51 @@ export function runAllValidationTests() {
       'Builder: Save & reload JSON preserves circuit & solution',
       solReload.valid && reloaded.components.length === c.components.length && reloaded.wires.length === c.wires.length
     );
+  }
+
+  // --- Phase 9 & Phase 10: Empty-State & Comprehensive Accuracy Tests ---
+  {
+    const empty = new Circuit({ name: 'EmptyProject', components: [], wires: [] });
+    const emptySol = solveCircuit(empty);
+    assert('Phase 9: Empty circuit has 0 components & 0 wires', empty.components.length === 0 && empty.wires.length === 0);
+    assert('Phase 9: Empty circuit does not produce false solved state', !emptySol.valid && emptySol.measurements.size === 0);
+    const emptyReloaded = new Circuit(JSON.parse(JSON.stringify(empty.toJSON())));
+    assert('Phase 9: Empty project remains empty after save/reload', emptyReloaded.components.length === 0 && emptyReloaded.wires.length === 0);
+
+    // Phase 10: Verify P = V*I = I^2*R = V^2/R, KCL, KVL, and Power Conservation on Tests A-D (Presets 0-3)
+    for (let idx = 0; idx < 4; idx++) {
+      const c = new Circuit(structuredClone(PRESET_CIRCUITS[idx]));
+      const sol = solveCircuit(c);
+      const pwr = analyzePower(c, sol);
+      let powerEqOk = true;
+      for (const comp of c.components) {
+        if (comp.type !== 'resistor') continue;
+        const m = sol.measurements.get(comp.id);
+        const r = comp.props.resistance;
+        if (!approxEqual(m.P, m.I * m.I * r, 1e-6) || !approxEqual(m.P, (m.V * m.V) / r, 1e-6)) {
+          powerEqOk = false;
+        }
+      }
+      let kclOk = true;
+      for (const nid of sol.netlist.nodes.keys()) {
+        if (nid === 0) continue;
+        const kcl = analyzeNodeKCL(c, sol, nid);
+        if (kcl && !kcl.kclSatisfied) kclOk = false;
+      }
+      const loops = findFundamentalLoops(c, sol.netlist);
+      let kvlOk = loops.length > 0;
+      for (const loop of loops) {
+        let sumV = 0;
+        for (const edge of loop) {
+          sumV += (sol.nodeVoltages.get(edge.fromNode) ?? 0) - (sol.nodeVoltages.get(edge.toNode) ?? 0);
+        }
+        if (Math.abs(sumV) > 1e-6) kvlOk = false;
+      }
+      assert(
+        `Phase 10 Test ${String.fromCharCode(65 + idx)}: P=I²R=V²/R, KCL, KVL, ΣP=0`,
+        sol.valid && pwr.balanced && powerEqOk && kclOk && kvlOk
+      );
+    }
   }
 
   return results;

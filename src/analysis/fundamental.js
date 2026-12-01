@@ -321,21 +321,23 @@ export function findFundamentalLoops(circuit, netlist) {
         const e = parentEdge.get(a);
         const p = parent.get(a);
         if (!e) break;
-        pathU.push({ label: e.label, fromNode: a, toNode: p });
+        // Going down from p -> a when reversed
+        pathU.push({ label: e.label, fromNode: p, toNode: a });
         a = p;
       } else {
         const e = parentEdge.get(b);
         const p = parent.get(b);
         if (!e) break;
-        pathV.push({ label: e.label, fromNode: p, toNode: b });
+        // Going up from b -> p
+        pathV.push({ label: e.label, fromNode: b, toNode: p });
         b = p;
       }
     }
 
     const cycle = [
       { label: chord.label, fromNode: chord.u, toNode: chord.v },
-      ...pathV.reverse(),
-      ...pathU
+      ...pathV,
+      ...pathU.reverse()
     ];
     loops.push(cycle);
   }

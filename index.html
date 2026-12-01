@@ -63,6 +63,15 @@
         <div class="workspace-container" id="workspace-container">
           <canvas id="circuit-canvas" tabindex="0" aria-label="Circuit schematic workspace"></canvas>
 
+          <!-- Empty Workspace Welcome Overlay -->
+          <div id="empty-state-overlay" class="empty-state-overlay" role="region" aria-label="Empty workspace">
+            <div class="empty-state-card">
+              <h2 class="empty-state-title">Your workspace is ready.</h2>
+              <p class="empty-state-desc">Start by adding a component to build your first circuit.</p>
+              <button id="btn-empty-open-lib" class="btn btn-sm btn-primary" type="button">Add Component</button>
+            </div>
+          </div>
+
           <!-- Top Floating Toolbar -->
           <div class="workspace-overlay-top">
             <div class="toolbar-pill" role="toolbar" aria-label="Editor tools">

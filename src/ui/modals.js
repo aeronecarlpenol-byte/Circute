@@ -177,6 +177,29 @@ export class ModalManager {
     this.footerEl.querySelector('#exp-close').addEventListener('click', () => this.close());
   }
 
+  confirmUnsavedChanges(circuitName, onSaveAndContinue, onDiscardAndContinue) {
+    this.open(
+      'Unsaved Changes',
+      `<p style="font-size:13px;color:var(--text-secondary);">
+        <strong>${escapeHtml(circuitName || 'Untitled Circuit')}</strong> has unsaved changes. Would you like to save before starting a new circuit?
+      </p>`,
+      `
+        <button id="unsaved-cancel" class="btn btn-sm">Cancel</button>
+        <button id="unsaved-discard" class="btn btn-sm" style="color:var(--color-error)">Discard</button>
+        <button id="unsaved-save" class="btn btn-sm btn-primary">Save &amp; New</button>
+      `
+    );
+    this.footerEl.querySelector('#unsaved-cancel').addEventListener('click', () => this.close());
+    this.footerEl.querySelector('#unsaved-discard').addEventListener('click', () => {
+      this.close();
+      onDiscardAndContinue();
+    });
+    this.footerEl.querySelector('#unsaved-save').addEventListener('click', () => {
+      this.close();
+      onSaveAndContinue();
+    });
+  }
+
   openAboutModal() {
     this.open(
       'About Circute',

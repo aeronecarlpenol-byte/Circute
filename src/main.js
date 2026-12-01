@@ -10,8 +10,9 @@ import { ModalManager } from './ui/modals.js';
 
 class CircuteApp {
   constructor() {
-    this.circuit = new Circuit(structuredClone(PRESET_CIRCUITS[3])); // Start with Mixed Circuit (Test 4)
+    this.circuit = new Circuit({ name: 'Untitled Circuit', components: [], wires: [] });
     this.solution = null;
+    this.isDirty = false;
     this.autoSolve = true;
     this.isPaused = false;
     this.isTransientRunning = false;
@@ -56,16 +57,45 @@ class CircuteApp {
     projectNameInput.addEventListener('change', () => {
       this.circuit.name = projectNameInput.value.trim() || 'Untitled Circuit';
       projectNameInput.value = this.circuit.name;
+      this.isDirty = true;
     });
 
     // Header actions
-    document.getElementById('btn-new-circuit').addEventListener('click', () => {
+    const createEmptyCircuit = () => {
       this.circuit = new Circuit({ name: 'Untitled Circuit', components: [], wires: [] });
       this.interaction.selection = null;
+      this.interaction.wireStart = null;
+      this.interaction.wireDraft = null;
+      this.interaction.placingType = null;
+      this.isDirty = false;
       this.resetTransient();
       this.renderer.centerView(this.circuit);
+      this._flashHint('Click a component in the library to place, or press <strong>W</strong> to draw wires.');
       this.solveNow();
       this.syncUI();
+    };
+
+    document.getElementById('btn-new-circuit').addEventListener('click', () => {
+      if (this.isDirty && (this.circuit.components.length > 0 || this.circuit.wires.length > 0)) {
+        this.modals.confirmUnsavedChanges(
+          this.circuit.name,
+          () => {
+            saveProject(this.circuit);
+            createEmptyCircuit();
+          },
+          () => createEmptyCircuit()
+        );
+      } else {
+        createEmptyCircuit();
+      }
+    });
+
+    document.getElementById('btn-empty-open-lib')?.addEventListener('click', () => {
+      if (window.innerWidth <= 960) {
+        document.getElementById('mob-btn-library').click();
+      } else {
+        document.getElementById('component-search').focus();
+      }
     });
 
     document.getElementById('btn-projects').addEventListener('click', () => {
@@ -77,6 +107,7 @@ class CircuteApp {
 
     document.getElementById('btn-save-circuit').addEventListener('click', () => {
       saveProject(this.circuit);
+      this.isDirty = false;
       this._flashHint(`Saved "${this.circuit.name}" to local storage.`);
     });
 
@@ -290,6 +321,7 @@ class CircuteApp {
   placeComponent(type, x, y, rot) {
     const comp = this.circuit.addComponent(type, x, y, rot, null, null, true);
     this.interaction.selection = { kind: 'component', id: comp.id };
+    this.isDirty = true;
     if (this.autoSolve) this.solveNow();
     this.syncUI();
   }
@@ -298,6 +330,7 @@ class CircuteApp {
     const sel = this.interaction.selection;
     if (!sel || sel.kind !== 'component') return;
     if (this.circuit.rotateComponent(sel.id, true)) {
+      this.isDirty = true;
       if (this.autoSolve) this.solveNow();
       this.syncUI();
     }
@@ -309,6 +342,7 @@ class CircuteApp {
     const copy = this.circuit.duplicateComponent(sel.id, true);
     if (copy) {
       this.interaction.selection = { kind: 'component', id: copy.id };
+      this.isDirty = true;
       if (this.autoSolve) this.solveNow();
       this.syncUI();
     }
@@ -323,6 +357,7 @@ class CircuteApp {
       this.circuit.removeWire(sel.id, true);
     }
     this.interaction.selection = null;
+    this.isDirty = true;
     if (this.autoSolve) this.solveNow();
     this.syncUI();
   }
@@ -346,6 +381,7 @@ class CircuteApp {
   loadCircuitData(data) {
     this.circuit = new Circuit(data);
     this.interaction.selection = null;
+    this.isDirty = false;
     this.resetTransient();
     this.renderer.centerView(this.circuit);
     this.updateZoomLabel(this.renderer.viewport.zoom);
@@ -358,6 +394,7 @@ class CircuteApp {
   }
 
   handleCircuitMutated(shouldRecalc) {
+    this.isDirty = true;
     if (shouldRecalc && this.autoSolve) {
       this.solveNow();
     }
@@ -418,6 +455,14 @@ class CircuteApp {
     document.getElementById('btn-duplicate').disabled = !(sel && sel.kind === 'component');
     document.getElementById('btn-delete').disabled = !(sel && (sel.kind === 'component' || sel.kind === 'wire'));
 
+    const isEmpty = this.circuit.components.length === 0 && this.circuit.wires.length === 0;
+    const emptyOverlay = document.getElementById('empty-state-overlay');
+    if (emptyOverlay) emptyOverlay.hidden = !isEmpty;
+
+    document.getElementById('btn-sim-run').disabled = isEmpty;
+    document.getElementById('btn-sim-pause').disabled = isEmpty;
+    document.getElementById('btn-sim-reset').disabled = isEmpty && this.simTime === 0;
+
     // Status badge
     const badge = document.getElementById('sim-status-badge');
     const statusText = document.getElementById('sim-status-text');
@@ -426,7 +471,9 @@ class CircuteApp {
     const warnCount = diags.filter((d) => d.severity === 'warning').length;
 
     badge.className = 'status-badge';
-    if (this.solution?.valid) {
+    if (isEmpty) {
+      statusText.textContent = 'Empty';
+    } else if (this.solution?.valid) {
       badge.classList.add(warnCount > 0 ? 'warning' : 'solved');
       statusText.textContent = this.isPaused ? 'Paused' : warnCount > 0 ? `Solved (${warnCount} warn)` : 'Solved';
     } else {
@@ -436,7 +483,10 @@ class CircuteApp {
 
     const inlineDiag = document.getElementById('sim-inline-diag');
     const firstIssue = diags.find((d) => d.severity === 'error') || diags.find((d) => d.severity === 'warning');
-    if (firstIssue) {
+    if (isEmpty) {
+      inlineDiag.textContent = 'Workspace ready.';
+      inlineDiag.style.color = 'var(--text-secondary)';
+    } else if (firstIssue) {
       inlineDiag.textContent = `${firstIssue.title}${firstIssue.fix ? ' — ' + firstIssue.fix : ''}`;
       inlineDiag.style.color = firstIssue.severity === 'error' ? 'var(--color-error)' : 'var(--color-warning)';
     } else {
