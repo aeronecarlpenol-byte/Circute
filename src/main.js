@@ -122,11 +122,6 @@ class CircuteApp {
     document.getElementById('btn-undo').addEventListener('click', () => this.undo());
     document.getElementById('btn-redo').addEventListener('click', () => this.redo());
 
-    // Workspace tools
-    document.querySelectorAll('[data-tool]').forEach((btn) => {
-      btn.addEventListener('click', () => this.setTool(btn.dataset.tool));
-    });
-
     document.getElementById('btn-rotate').addEventListener('click', () => this.rotateSelected());
     document.getElementById('btn-duplicate').addEventListener('click', () => this.duplicateSelected());
     document.getElementById('btn-delete').addEventListener('click', () => this.deleteSelected());
@@ -260,12 +255,6 @@ class CircuteApp {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         this.duplicateSelected();
-      } else if (e.key.toLowerCase() === 'v') {
-        this.setTool('select');
-      } else if (e.key.toLowerCase() === 'w') {
-        this.setTool('wire');
-      } else if (e.key.toLowerCase() === 'h') {
-        this.setTool('pan');
       } else if (e.key.toLowerCase() === 'r') {
         if (this.interaction.placingType) {
           this.interaction.placingRotation = (this.interaction.placingRotation + 90) % 360;
@@ -303,19 +292,6 @@ class CircuteApp {
     return this.circuit.components.some((c) =>
       ['capacitor', 'inductor', 'ac_voltage', 'pulse_voltage'].includes(c.type)
     );
-  }
-
-  setTool(tool) {
-    this.interaction.tool = tool;
-    this.interaction.placingType = null;
-    this.interaction.wireStart = null;
-    this.interaction.wireDraft = null;
-    document.querySelectorAll('[data-tool]').forEach((b) => {
-      const isAct = b.dataset.tool === tool;
-      b.classList.toggle('active', isAct);
-      b.setAttribute('aria-pressed', String(isAct));
-    });
-    this.syncUI();
   }
 
   placeComponent(type, x, y, rot) {
@@ -586,3 +562,4 @@ class CircuteApp {
 window.addEventListener('DOMContentLoaded', () => {
   window.__circute = new CircuteApp();
 });
+

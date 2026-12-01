@@ -150,14 +150,21 @@ export class SchematicRenderer {
       ctx.lineTo(wireDraft.x2, wireDraft.y2);
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = '#3b82f6';
+      ctx.strokeStyle = wireDraft.valid ? '#10b981' : '#ef4444';
       ctx.stroke();
       ctx.setLineDash([]);
 
       ctx.beginPath();
       ctx.arc(wireDraft.x2, wireDraft.y2, 3.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#3b82f6';
+      ctx.fillStyle = wireDraft.valid ? '#10b981' : '#ef4444';
       ctx.fill();
+      if (hover && ['pin', 'junction', 'wire'].includes(hover.kind)) {
+        ctx.beginPath();
+        ctx.arc(wireDraft.x2, wireDraft.y2, 8, 0, Math.PI * 2);
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#f8fafc';
+        ctx.stroke();
+      }
     }
 
     // Draw components
@@ -814,3 +821,4 @@ export class SchematicRenderer {
     ctx.restore();
   }
 }
+
