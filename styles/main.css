@@ -27,6 +27,18 @@ button {
   border: none;
 }
 
+:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 /* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -800,18 +812,67 @@ button {
   display: none;
 }
 
-@media (max-width: 960px) {
+.drawer-close-btn {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .btn-sm {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+  .btn-icon {
+    min-width: 32px;
+  }
+  .component-item {
+    padding: 10px 8px;
+  }
+}
+
+@media (max-width: 1120px) {
+  :root {
+    --left-sidebar-width: 224px;
+    --right-sidebar-width: 272px;
+  }
   .brand-tagline {
     display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .drawer-close-btn {
+    display: inline-flex;
+  }
+  .header-actions {
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 60vw;
+  }
+  .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace-overlay-top {
+    flex-wrap: wrap;
+  }
+  .workspace-overlay-top .toolbar-pill {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .workspace-overlay-bottom {
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .sidebar-left, .sidebar-right {
     position: fixed;
     top: var(--header-height);
-    bottom: 44px;
+    bottom: 48px;
     z-index: 30;
+    width: min(86vw, 310px);
+    min-width: 0;
     transform: translateX(-110%);
     transition: transform var(--transition-med);
-    box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
   }
   .sidebar-right {
     left: auto;
@@ -827,23 +888,34 @@ button {
   }
   .mobile-nav {
     display: flex;
-    height: 44px;
-    min-height: 44px;
+    height: 48px;
+    min-height: 48px;
     background: var(--bg-panel);
     border-top: 1px solid var(--border-subtle);
     justify-content: space-around;
     align-items: center;
+    padding: 0 8px;
+    gap: 6px;
     z-index: 40;
   }
-  .analysis-layout {
-    grid-template-columns: 1fr;
+  .mobile-nav .btn {
+    flex: 1;
+    height: 36px;
   }
-  .analysis-menu {
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
-    padding-right: 0;
-    padding-bottom: 8px;
-    flex-direction: row;
-    flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .project-pill {
+    display: none;
+  }
+  #workspace-hint {
+    display: none;
+  }
+  .bottom-controls {
+    padding: 0 8px;
+    gap: 8px;
+  }
+  .speed-control input[type="range"] {
+    width: 64px;
   }
 }

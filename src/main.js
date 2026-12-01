@@ -165,21 +165,52 @@ class CircuteApp {
     bindOverlay('ov-nodes', 'nodes');
     bindOverlay('ov-flow', 'flow');
 
-    // Mobile nav
+    // Mobile / Tablet drawers
     const leftSb = document.getElementById('sidebar-left');
     const rightSb = document.getElementById('sidebar-right');
-    document.getElementById('mob-btn-library').addEventListener('click', () => {
+    const mobLib = document.getElementById('mob-btn-library');
+    const mobCan = document.getElementById('mob-btn-canvas');
+    const mobInsp = document.getElementById('mob-btn-inspector');
+    const syncMobNav = () => {
+      const libOpen = leftSb.classList.contains('mobile-open');
+      const inspOpen = rightSb.classList.contains('mobile-open');
+      const canActive = !libOpen && !inspOpen;
+      mobLib.classList.toggle('active', libOpen);
+      mobLib.setAttribute('aria-pressed', String(libOpen));
+      mobInsp.classList.toggle('active', inspOpen);
+      mobInsp.setAttribute('aria-pressed', String(inspOpen));
+      mobCan.classList.toggle('active', canActive);
+      mobCan.setAttribute('aria-pressed', String(canActive));
+    };
+
+    mobLib.addEventListener('click', () => {
       leftSb.classList.toggle('mobile-open');
       rightSb.classList.remove('mobile-open');
+      syncMobNav();
     });
-    document.getElementById('mob-btn-inspector').addEventListener('click', () => {
+    mobInsp.addEventListener('click', () => {
       rightSb.classList.toggle('mobile-open');
       leftSb.classList.remove('mobile-open');
+      syncMobNav();
     });
-    document.getElementById('mob-btn-canvas').addEventListener('click', () => {
+    mobCan.addEventListener('click', () => {
       leftSb.classList.remove('mobile-open');
       rightSb.classList.remove('mobile-open');
+      syncMobNav();
     });
+    document.getElementById('btn-close-left')?.addEventListener('click', () => {
+      leftSb.classList.remove('mobile-open');
+      syncMobNav();
+    });
+    document.getElementById('btn-close-right')?.addEventListener('click', () => {
+      rightSb.classList.remove('mobile-open');
+      syncMobNav();
+    });
+    this._closeMobileDrawers = () => {
+      leftSb.classList.remove('mobile-open');
+      rightSb.classList.remove('mobile-open');
+      syncMobNav();
+    };
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
@@ -217,6 +248,22 @@ class CircuteApp {
         this.interaction.wireStart = null;
         this.interaction.wireDraft = null;
         this.syncUI();
+      } else if (e.key === 'Enter' && document.activeElement === this.canvas) {
+        const sel = this.interaction.selection;
+        if (sel?.kind === 'component') {
+          const comp = this.circuit.components.find((c) => c.id === sel.id);
+          if (comp?.type === 'spst_switch') {
+            this.circuit.snapshot();
+            comp.props.closed = !comp.props.closed;
+            if (this.autoSolve) this.solveNow();
+            this.syncUI();
+          } else if (comp?.type === 'spdt_switch') {
+            this.circuit.snapshot();
+            comp.props.position = (comp.props.position || 'A') === 'A' ? 'B' : 'A';
+            if (this.autoSolve) this.solveNow();
+            this.syncUI();
+          }
+        }
       }
     });
   }
@@ -232,7 +279,11 @@ class CircuteApp {
     this.interaction.placingType = null;
     this.interaction.wireStart = null;
     this.interaction.wireDraft = null;
-    document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === tool));
+    document.querySelectorAll('[data-tool]').forEach((b) => {
+      const isAct = b.dataset.tool === tool;
+      b.classList.toggle('active', isAct);
+      b.setAttribute('aria-pressed', String(isAct));
+    });
     this.syncUI();
   }
 
@@ -404,7 +455,8 @@ class CircuteApp {
       (type) => {
         this.interaction.placingType = type;
         if (type) {
-          this._flashHint(`Click on workspace to place <strong>${type}</strong>. Press <strong>R</strong> to rotate, <strong>Esc</strong> to cancel.`);
+          this._closeMobileDrawers?.();
+          this._flashHint(`Tap or click on workspace to place <strong>${type}</strong>. Press <strong>R</strong> to rotate, <strong>Esc</strong> to cancel.`);
         } else {
           this._flashHint('Click a component in the library to place, or press <strong>W</strong> to draw wires.');
         }
@@ -443,6 +495,7 @@ class CircuteApp {
   }
 
   _startRenderLoop() {
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let lastTs = performance.now();
     const tick = (now) => {
       const dtAnim = Math.min(0.05, (now - lastTs) / 1000) * this.simSpeed;
@@ -453,6 +506,7 @@ class CircuteApp {
         document.getElementById('sim-time-readout').textContent = `t = ${(this.simTime * 1000).toFixed(2)} ms`;
       }
 
+      const allowFlow = this.overlays.flow && !this.isPaused && !reducedMotionQuery.matches;
       this.renderer.render({
         circuit: this.circuit,
         solution: this.solution,
@@ -462,8 +516,8 @@ class CircuteApp {
         placingType: this.interaction.placingType,
         placingRotation: this.interaction.placingRotation,
         cursorWorld: this.interaction.cursorWorld,
-        overlays: this.overlays,
-        dtAnim: this.isPaused ? 0 : dtAnim
+        overlays: { ...this.overlays, flow: allowFlow },
+        dtAnim: allowFlow ? dtAnim : 0
       });
 
       requestAnimationFrame(tick);

@@ -21,6 +21,8 @@ export class EditorInteraction {
     this.panning = null; // { startX, startY, vpX, vpY }
     this.wireStart = null; // { x, y }
     this.wireDraft = null; // { x1, y1, x2, y2 }
+    this.activePointers = new Map(); // pointerId -> { sx, sy }
+    this.pinchState = null;
 
     this._bindEvents();
   }
@@ -29,6 +31,7 @@ export class EditorInteraction {
     this.canvas.addEventListener('pointerdown', (e) => this._onPointerDown(e));
     window.addEventListener('pointermove', (e) => this._onPointerMove(e));
     window.addEventListener('pointerup', (e) => this._onPointerUp(e));
+    window.addEventListener('pointercancel', (e) => this._onPointerUp(e));
     this.canvas.addEventListener('wheel', (e) => this._onWheel(e), { passive: false });
     this.canvas.addEventListener('dblclick', (e) => this._onDblClick(e));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -53,15 +56,18 @@ export class EditorInteraction {
     return { sx, sy, wx: world.x, wy: world.y, gx: snapToGrid(world.x), gy: snapToGrid(world.y) };
   }
 
-  _hitTest(wx, wy) {
+  _hitTest(wx, wy, isTouch = false) {
     const circuit = this.cb.getCircuit();
     const netlist = this.cb.getNetlist();
+    const pinRad = isTouch ? 16 : 10;
+    const bodyRad = isTouch ? 34 : 28;
+    const wireRad = isTouch ? 14 : 8;
 
     // 1. Check component pins first (for quick wiring)
     for (const c of circuit.components) {
       if (c.type === 'junction') continue;
       for (const p of getComponentPins(c)) {
-        if (Math.hypot(wx - p.x, wy - p.y) <= 10) {
+        if (Math.hypot(wx - p.x, wy - p.y) <= pinRad) {
           return { kind: 'pin', compId: c.id, pinId: p.id, x: p.x, y: p.y };
         }
       }
@@ -70,16 +76,16 @@ export class EditorInteraction {
     // 2. Check component bodies
     for (let i = circuit.components.length - 1; i >= 0; i--) {
       const c = circuit.components[i];
-      const rad = c.type === 'junction' ? 10 : 28;
+      const rad = c.type === 'junction' ? (isTouch ? 16 : 10) : bodyRad;
       if (Math.hypot(wx - c.x, wy - c.y) <= rad) {
         return { kind: 'component', id: c.id };
       }
     }
 
-    // 3. Check wires (point-to-segment distance <= 8)
+    // 3. Check wires
     for (const w of circuit.wires) {
       const dist = pointToSegmentDist(wx, wy, w.x1, w.y1, w.x2, w.y2);
-      if (dist <= 8) {
+      if (dist <= wireRad) {
         return { kind: 'wire', id: w.id, nodeId: netlist?.wireNodes.get(w.id) };
       }
     }
@@ -89,6 +95,26 @@ export class EditorInteraction {
 
   _onPointerDown(e) {
     const { sx, sy, wx, wy, gx, gy } = this._getCanvasCoords(e);
+    this.activePointers.set(e.pointerId, { sx, sy });
+
+    // Two-finger touch -> Pinch zoom & two-finger pan; cancel accidental single-finger drag/wire
+    if (this.activePointers.size === 2) {
+      this.draggingComp = null;
+      this.wireStart = null;
+      this.wireDraft = null;
+      this.wireDragging = false;
+      this.panning = null;
+      const pts = Array.from(this.activePointers.values());
+      this.pinchState = {
+        dist: Math.hypot(pts[1].sx - pts[0].sx, pts[1].sy - pts[0].sy),
+        midX: (pts[0].sx + pts[1].sx) / 2,
+        midY: (pts[0].sy + pts[1].sy) / 2,
+        zoom: this.renderer.viewport.zoom,
+        vpX: this.renderer.viewport.x,
+        vpY: this.renderer.viewport.y
+      };
+      return;
+    }
 
     // Middle mouse or right mouse or Pan tool -> Pan
     if (e.button === 1 || e.button === 2 || this.tool === 'pan') {
@@ -107,7 +133,7 @@ export class EditorInteraction {
       return;
     }
 
-    const hit = this._hitTest(wx, wy);
+    const hit = this._hitTest(wx, wy, e.pointerType === 'touch');
 
     // Wire tool or clicking a pin to start a wire
     if (this.tool === 'wire' || (this.tool === 'select' && hit?.kind === 'pin')) {
@@ -158,6 +184,26 @@ export class EditorInteraction {
   _onPointerMove(e) {
     const { sx, sy, wx, wy, gx, gy } = this._getCanvasCoords(e);
     this.cursorWorld = { x: gx, y: gy };
+    if (this.activePointers.has(e.pointerId)) {
+      this.activePointers.set(e.pointerId, { sx, sy });
+    }
+
+    // Two-finger pinch zoom & pan
+    if (this.activePointers.size === 2 && this.pinchState) {
+      const pts = Array.from(this.activePointers.values());
+      const dist = Math.hypot(pts[1].sx - pts[0].sx, pts[1].sy - pts[0].sy);
+      const midX = (pts[0].sx + pts[1].sx) / 2;
+      const midY = (pts[0].sy + pts[1].sy) / 2;
+      const scale = dist / Math.max(10, this.pinchState.dist);
+      const newZoom = Math.min(3.0, Math.max(0.25, this.pinchState.zoom * scale));
+      const ratio = newZoom / this.pinchState.zoom;
+
+      this.renderer.viewport.zoom = newZoom;
+      this.renderer.viewport.x = midX - (this.pinchState.midX - this.pinchState.vpX) * ratio;
+      this.renderer.viewport.y = midY - (this.pinchState.midY - this.pinchState.vpY) * ratio;
+      this.cb.onZoomChange(newZoom);
+      return;
+    }
 
     if (this.panning) {
       this.renderer.viewport.x = this.panning.vpX + (sx - this.panning.startX);
@@ -212,7 +258,11 @@ export class EditorInteraction {
     return best;
   }
 
-  _onPointerUp() {
+  _onPointerUp(e) {
+    if (e) this.activePointers.delete(e.pointerId);
+    if (this.activePointers.size < 2) {
+      this.pinchState = null;
+    }
     this.panning = null;
     if (this.wireDragging && this.wireStart && this.wireDraft) {
       if (this.wireDraft.x2 !== this.wireStart.x || this.wireDraft.y2 !== this.wireStart.y) {

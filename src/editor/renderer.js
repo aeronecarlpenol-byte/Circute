@@ -10,13 +10,23 @@ export class SchematicRenderer {
     this.ctx = canvas.getContext('2d');
     this.viewport = { x: 0, y: 0, zoom: 1 };
     this.animPhase = 0;
+    this._lastWidth = 0;
+    this._lastHeight = 0;
+    this._lastDpr = 0;
   }
 
   resize() {
     const rect = this.canvas.parentElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    const targetW = Math.max(1, Math.floor(rect.width * dpr));
+    const targetH = Math.max(1, Math.floor(rect.height * dpr));
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH || this._lastDpr !== dpr) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+      this._lastWidth = rect.width;
+      this._lastHeight = rect.height;
+      this._lastDpr = dpr;
+    }
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { width: rect.width, height: rect.height };
   }
@@ -91,9 +101,11 @@ export class SchematicRenderer {
     const unconnectedSet = new Set(netlist.unconnectedPins.map((p) => `${p.compId}:${p.pinId}`));
 
     // Draw wires
+    const brokenWireSet = new Set((netlist.brokenWires || []).map((b) => b.wireId));
     for (const w of circuit.wires) {
       const isSelected = selection?.kind === 'wire' && selection.id === w.id;
       const isHovered = hover?.kind === 'wire' && hover.id === w.id;
+      const isBroken = brokenWireSet.has(w.id);
       const wireNodeId = netlist.wireNodes.get(w.id);
       const isNodeSelected = selection?.kind === 'node' && selection.id === wireNodeId;
 
@@ -101,13 +113,17 @@ export class SchematicRenderer {
       ctx.moveTo(w.x1, w.y1);
       ctx.lineTo(w.x2, w.y2);
       ctx.lineWidth = isSelected || isNodeSelected ? 3 : isHovered ? 2.5 : 1.8;
+      ctx.setLineDash(isBroken ? [4, 3] : []);
       ctx.strokeStyle = isSelected || isNodeSelected
         ? '#3b82f6'
-        : isHovered
-          ? '#60a5fa'
-          : '#cbd5e1';
+        : isBroken
+          ? '#f59e0b'
+          : isHovered
+            ? '#60a5fa'
+            : '#cbd5e1';
       ctx.lineCap = 'round';
       ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Draw current flow animation on wires
@@ -258,13 +274,15 @@ export class SchematicRenderer {
     ctx.rotate(((comp.rotation || 0) * Math.PI) / 180);
 
     if (isSelected) {
-      ctx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
-      ctx.fillStyle = 'rgba(59, 130, 246, 0.08)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#60a5fa';
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.1)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.roundRect(-36, -24, 72, 48, 6);
       ctx.fill();
       ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     const stroke = isSelected ? '#60a5fa' : isHovered ? '#93c5fd' : '#f1f5f9';
